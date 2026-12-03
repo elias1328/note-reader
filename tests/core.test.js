@@ -261,3 +261,17 @@ test('grand staff: a silent staff gets rests (whole rest for an empty bar, half/
     }
   }
 });
+
+test('scrolling: constant speed, and every note reaches the playhead exactly on its beat', async () => {
+  const { StaffView } = await import('../src/render.js');
+  const { generate } = await import('../src/generator.js');
+  const v = Object.create(StaffView.prototype);
+  Object.assign(v, { SP: 20, U: 76, kind: 'treble' });
+  for (const id of [0, 4, 7, 8]) {
+    const ex = generate(CHAPTERS[id], { seed: 9, bpm: 80 });
+    v.layout(ex);
+    for (const s of v.slots) assert.ok(Math.abs(v.scrollX(s.e.beat) - s.head) < 1e-9, `ch${id} beat ${s.e.beat}`);
+    const sp = b => v.scrollX(b + 0.5) - v.scrollX(b - 0.5);
+    for (let b = 0; b < ex.totalBeats; b += 0.25) assert.ok(Math.abs(sp(b) - v.U) < 1e-9);
+  }
+});

@@ -1,12 +1,12 @@
 // Draws real notation on a canvas: staves, clefs, notes, rests, ledger lines and play feedback.
-// Spacing is engraved (based on note length), not proportional to time: rhythm is read from the symbols.
+// The music scrolls at a constant speed (each beat takes the same width), so every note reaches the
+// line exactly on its beat and the motion itself keeps time, like any rhythm game.
 import { staffPos, noteName, isBlack, defaultClef } from './music.js';
 
 export const COLORS = {
   paper: '#F7F3EA', ink: '#141414', done: '#9C9A94',
   correct: '#0072B2', wrong: '#D55E00', timing: '#E69F00', gold: '#E2B23A', playhead: 'rgba(0,114,178,0.35)',
 };
-const SLOT = { 1: 1, 2: 1.45, 3: 1.75, 4: 2.0 };   // slot width per duration, in units
 
 export class StaffView {
   /** kind: 'treble' | 'grand' | 'rhythm' */
@@ -30,7 +30,7 @@ export class StaffView {
       const mid = H / 2;
       this.bottom = { treble: mid + 2 * this.SP, bass: mid + 2 * this.SP, rhythm: mid };
     }
-    this.U = this.SP * 4.4;                       // width of a quarter-note slot
+    this.U = this.SP * 3.8;                       // width of one beat (constant: the scroll speed never changes)
     this.panel = this.SP * 4.2;                   // fixed clef area on the left
     this.playX = Math.max(this.panel + this.SP * 3, this.W * 0.28);
     if (this.ex) this.layout(this.ex);
@@ -42,36 +42,17 @@ export class StaffView {
   layout(ex) {
     this.ex = ex;
     const m = this.SP * 1.6;                      // note head sits this far into its slot
-    let x = this.SP * 3.2;                        // room for the time signature
-    this.slots = ex.events.map(e => {
-      const s = { x, w: SLOT[e.dur] * this.U, head: x + m, e };
-      x += s.w; return s;
-    });
+    const x0 = this.SP * 3.2;                     // room for the time signature
+    this.slots = ex.events.map(e => ({ x: x0 + e.beat * this.U, w: e.dur * this.U, head: x0 + m + e.beat * this.U, e }));
     this.barX = [];
     this.slots.forEach((s, i) => { const nx = this.slots[i + 1]; if (!nx || nx.e.bar !== s.e.bar) this.barX.push({ x: s.x + s.w, bar: s.e.bar }); });
     this.firstHead = this.slots[0].head;
     this.fillRests = this.kind === 'grand' ? silentRests(ex, this.slots) : [];
   }
 
-  /** Content x for a time in beats (piecewise linear between note heads). */
-  xAt(beat) {
-    const s = this.slots;
-    if (beat <= 0) return this.firstHead + beat * this.U;
-    for (const sl of s) if (beat < sl.e.beat + sl.e.dur) return sl.head + ((beat - sl.e.beat) / sl.e.dur) * sl.w;
-    const last = s[s.length - 1];
-    return last.head + last.w + (beat - last.e.beat - last.e.dur) * this.U;
-  }
-
-  /**
-   * Scroll position with smoothed speed: averaging over a short window removes the sudden speed
-   * changes between short and long notes, so the staff glides instead of jerking.
-   */
-  scrollX(beat) {
-    const h = 0.45, n = 9;
-    let s = 0;
-    for (let i = 0; i < n; i++) s += this.xAt(beat - h + (2 * h * i) / (n - 1));
-    return s / n;
-  }
+  /** Content x for a time in beats: a straight line, so a note's head is at the playhead exactly on its beat. */
+  xAt(beat) { return this.firstHead + beat * this.U; }
+  scrollX(beat) { return this.xAt(beat); }
 
   /**
    * Draw one frame.

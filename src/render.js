@@ -170,8 +170,10 @@ export class StaffView {
   drawClefs(x) {
     const g = this.g, SP = this.SP; g.fillStyle = COLORS.ink; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     for (const c of this.clefs()) {
-      if (c === 'treble') { g.font = `${SP * 4.7}px "Segoe UI Symbol", "Noto Music", "Apple Symbols", serif`; g.fillText('𝄞', x, this.y(0, c) + SP * 0.75); }
-      else if (c === 'bass') { g.font = `${SP * 3.6}px "Segoe UI Symbol", "Noto Music", "Apple Symbols", serif`; g.fillText('𝄢', x + SP * 0.1, this.y(0, c) - SP * 1.15); }
+      // Fonts draw these symbols at different sizes and heights, so each clef is placed by its own landmark:
+      // the treble clef's curl wraps the G line, the bass clef's two dots sit either side of the F line.
+      if (c === 'treble') drawClef(g, 'treble', x, this.y(2, c), SP);
+      else if (c === 'bass') drawClef(g, 'bass', x + SP * 0.1, this.y(6, c), SP);
       else { g.fillRect(x + SP * 0.4, this.y(0, c) - SP, SP * 0.35, SP * 2); g.fillRect(x + SP * 1.1, this.y(0, c) - SP, SP * 0.35, SP * 2); }
     }
   }
@@ -307,4 +309,58 @@ function xHead(g, x, y, r, color) {
 }
 function tick(g, x, y, s, color) {
   g.strokeStyle = color; g.lineWidth = 2.4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + s * 0.35, y + s * 0.35); g.lineTo(x + s, y - s * 0.4); g.stroke();
+}
+
+const CLEF_FONT = '"Segoe UI Symbol", "Noto Music", "Apple Symbols", "Bravura", serif';
+const CLEF_CHAR = { treble: '𝄞', bass: '𝄢' };
+const clefInfo = new Map();
+
+/** Measure a clef symbol once: its ink box and where its landmark (curl or dots) is, in px at 200px font size. */
+export function measureClef(kind) {
+  if (clefInfo.has(kind)) return clefInfo.get(kind);
+  const ch = CLEF_CHAR[kind], S = 200, cv = document.createElement('canvas');
+  const g = cv.getContext('2d'); g.font = `${S}px ${CLEF_FONT}`;
+  const m = g.measureText(ch), asc = m.actualBoundingBoxAscent, h = asc + m.actualBoundingBoxDescent;
+  cv.width = Math.ceil((m.actualBoundingBoxRight || S) + (m.actualBoundingBoxLeft || 0) + 20); cv.height = Math.ceil(h + 20);
+  g.font = `${S}px ${CLEF_FONT}`; g.fillStyle = '#000'; g.fillText(ch, 10 + (m.actualBoundingBoxLeft || 0), 10 + asc);
+  const W = cv.width, H = cv.height, a = g.getImageData(0, 0, W, H).data;
+  const parts = want => {   // connected areas of ink (want=true) or of enclosed paper (want=false)
+    const seen = new Uint8Array(W * H), out = [];
+    for (let i = 0; i < W * H; i++) {
+      if (seen[i] || (a[i * 4 + 3] > 128) !== want) continue;
+      const st = [i]; seen[i] = 1; let n = 0, sy = 0, edge = false;
+      while (st.length) {
+        const j = st.pop(), x = j % W, y = (j / W) | 0; n++; sy += y;
+        if (!x || !y || x === W - 1 || y === H - 1) edge = true;
+        for (const q of [j - 1, j + 1, j - W, j + W]) if (q >= 0 && q < W * H && !seen[q] && (a[q * 4 + 3] > 128) === want && Math.abs((q % W) - x) <= 1) { seen[q] = 1; st.push(q); }
+      }
+      if (!edge && n > 30) out.push({ n, y: sy / n - 10 });
+    }
+    return out.sort((p, q) => p.n - q.n);
+  };
+  let info = { asc, h, anchor: null, unit: null };
+  if (h > 0) {
+    if (kind === 'treble') {
+      // the curl's eye: the smallest enclosed hole in the lower-middle of the symbol; the symbol is ~7 spaces tall
+      const eye = parts(false).find(p => p.y > h * 0.45 && p.y < h * 0.8);
+      if (eye) info = { asc, h, anchor: eye.y, unit: h / 7.02 };
+    } else {
+      // the two dots: the two smallest pieces of ink; they are one space apart
+      const dots = parts(true).slice(0, 2);
+      if (dots.length === 2 && Math.abs(dots[0].y - dots[1].y) > 1) info = { asc, h, anchor: (dots[0].y + dots[1].y) / 2, unit: Math.abs(dots[0].y - dots[1].y) };
+    }
+  }
+  if (info.anchor == null) {   // fallback: standard (SMuFL) proportions
+    info = kind === 'treble' ? { asc, h, anchor: h * (4.39 / 7.02), unit: h / 7.02 } : { asc, h, anchor: h * (1.04 / 3.06), unit: h / 3.06 };
+  }
+  clefInfo.set(kind, info);
+  return info;
+}
+
+/** Draw a clef with its landmark on lineY (G line for treble, F line for bass), sized to the staff space SP. */
+function drawClef(g, kind, x, lineY, SP) {
+  const c = measureClef(kind), k = SP / c.unit;
+  g.font = `${200 * k}px ${CLEF_FONT}`;
+  g.textBaseline = 'alphabetic';
+  g.fillText(CLEF_CHAR[kind], x, lineY - c.anchor * k + c.asc * k);
 }

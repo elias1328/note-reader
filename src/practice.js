@@ -116,7 +116,7 @@ export function startPractice({ root, ch, app, onEnd, bars = 4, endless = false,
       if (!counted.has(cur)) { counted.add(cur); store.recordNote(key, false, null, noteName(e.midi), noteName(n.midi)); tally(key, false); }
       firstTry = false; wrongAt = now; helpAt = 0;
       fx[i] = { state: 'wrong', played: e.midi, at: now };
-      $('hint').textContent = `You played ${noteName(e.midi)} (the blue note). The written note is ${e.midi < n.midi ? 'higher: further right' : 'lower: further left'}.`;
+      $('hint').textContent = `You played ${noteName(e.midi)} (in orange on the staff). The written note is ${e.midi < n.midi ? 'higher: further right' : 'lower: further left'}.`;
     }
   });
   function tally(key, ok) { const t = (per[key] ??= { n: 0, ok: 0 }); t.n++; if (ok) t.ok++; }

@@ -102,6 +102,27 @@ export class StaffView {
   clefFor(midi) { return this.kind === 'grand' ? defaultClef(midi) : this.kind; }
 
   /**
+   * A key you played, drawn where it really is: on its own staff (grand staff), with ledger lines and a sharp.
+   * Notes more than 4 ledger lines away are not squeezed onto the staff (that would put them in the wrong place):
+   * their name is written instead, with an arrow pointing the way.
+   */
+  playedMark(midi, x, color, cross) {
+    const clef = this.clefFor(midi);
+    if (clef === 'rhythm') return;
+    const g = this.g, SP = this.SP, pos = staffPos(midi, clef);
+    if (pos < -8 || pos > 16) {
+      const up = pos > 16, y = up ? this.staffTop(clef) - SP * 3.2 : this.staffBottom(clef) + SP * 3.2;   // clear of written notes on ledger lines
+      g.fillStyle = color; g.font = `bold ${SP * 1.05}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(`${noteName(midi)} ${up ? '↑' : '↓'}`, x, y);
+      return;
+    }
+    const y = this.y(pos, clef);
+    this.ledgers(x, pos, clef, color);
+    if (cross) xHead(g, x, y, SP * 0.5, color); else this.head(x, y, 1, color);
+    if (isBlack(midi)) this.sharp(x, y, color);
+  }
+
+  /**
    * What you are playing right now: a see-through notehead on the staff, so you can see
    * where your note is compared with the written one. ghosts: [{midi, at, up}] (up = release time)
    */
@@ -111,11 +132,8 @@ export class StaffView {
     for (const gh of ghosts) {
       const a = gh.up ? Math.max(0, 1 - (now - gh.up) / 250) : 1;
       if (a <= 0) continue;
-      const clef = this.clefFor(gh.midi), pos = Math.max(-10, Math.min(18, staffPos(gh.midi, clef))), y = this.y(pos, clef);
       g.globalAlpha = 0.55 * a;
-      this.ledgers(x, pos, clef, COLORS.correct);
-      this.head(x, y, 1, COLORS.correct);
-      if (isBlack(gh.midi)) this.sharp(x, y, COLORS.correct);
+      this.playedMark(gh.midi, x, COLORS.correct, false);
       g.globalAlpha = 1;
     }
   }
@@ -199,12 +217,8 @@ export class StaffView {
       }
     } else if (f.state === 'wrong') {
       ring(g, x, y, SP * 1.05, COLORS.wrong, false);
-      if (clef !== 'rhythm' && f.played != null) {
-        const pp = Math.max(-8, Math.min(16, staffPos(f.played, clef)));
-        const py = this.y(pp, clef);
-        this.ledgers(x + SP * 1.6, pp, clef, COLORS.wrong);
-        xHead(g, x + SP * 1.6, py, SP * 0.5, COLORS.wrong);
-      }
+      // the key you played, as a ✕ on the staff where that note really is (right of the written note)
+      if (clef !== 'rhythm' && f.played != null) this.playedMark(f.played, x + SP * (isBlack(f.played) ? 3 : 1.6), COLORS.wrong, true);
     } else if (f.state === 'miss') {
       ring(g, x, y, SP * 1.05, COLORS.wrong, true);
     }

@@ -73,7 +73,7 @@ export function startDrill({ root, ch, items, count = 20, title, app, onEnd, wei
       if (firstTry) { store.recordNote(key, false, null, noteName(e.midi), noteName(cur.midi)); results.push({ key, ok: false, rt: null }); }
       firstTry = false;
       const dir = e.midi < cur.midi ? 'higher (further right)' : 'lower (further left)';
-      $('hint').textContent = `You played ${noteName(e.midi)} (the blue note). The written note is ${dir}.`;
+      $('hint').textContent = `You played ${noteName(e.midi)} (in orange on the staff). The written note is ${dir}.`;
       f = { state: 'wrong', played: e.midi, at: now, helped: f?.helped };
       clearTimeout(help);
       help = setTimeout(() => { if (f?.state === 'wrong') { f.helped = true; $('hint').textContent = `This is ${noteName(cur.midi)}: the circled note, gold on the keyboard. Play it to continue.`; } }, 2000);

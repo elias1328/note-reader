@@ -8,7 +8,7 @@ const RECENT = 20;          // how many recent attempts per note are kept
 export function emptyState() {
   return {
     curriculum: CURRICULUM_VERSION,
-    settings: { input: null, synthForMidi: true, latencyMs: 0, onboarded: false, keyHints: true },
+    settings: { input: null, synthForMidi: true, latencyMs: 0, onboarded: false, keyHints: true, correctNote: true },
     chapters: emptyChapters(),
     notes: {},              // itemKey -> {seen, recent:[0/1], rts:[ms], last: dayNumber}
     confusions: {},         // "written>played" -> count

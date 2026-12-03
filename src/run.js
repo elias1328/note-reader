@@ -70,11 +70,19 @@ export function startRun({ root, ch, mode, app, onEnd }) {
       if (played != null) { const c = `${noteName(n.midi)}>${noteName(played)}`; runConf[c] = (runConf[c] || 0) + 1; }
     }
   }
-  function ghost(i) {   // quiet correct pitch shortly after the window closes (feedback, never a prompt)
+  // After a mistake, the right note is played once, softly, so your ear learns it (feedback, never a prompt).
+  // It is skipped if you already found the right key: two copies of one note a moment apart sound like a stutter.
+  const heldKeys = new Set(), lastOn = new Map(), ghostTimers = new Set();
+  function ghost(i) {
     const n = noteFor(i);
-    if (ch.rhythmOnly || mode === 'testout') return;
-    const when = T0 + n.t + WINDOWS.good + 300;
-    audio.note(n.midi, { velocity: 40, gain: 0.5, bus, when: Math.max(ctx.currentTime, audio.perfToCtx(when)), dur: 0.8 });
+    if (ch.rhythmOnly || mode === 'testout' || settings.correctNote === false) return;
+    const at = T0 + n.t + WINDOWS.good + 250;
+    const id = setTimeout(() => {
+      ghostTimers.delete(id);
+      if (ended || heldKeys.has(n.midi) || (lastOn.get(n.midi) ?? -1e9) > T0 + n.t - WINDOWS.good) return;   // you already played it after this note came up
+      audio.note(n.midi, { velocity: 55, gain: 0.7, bus, dur: 0.7 });
+    }, Math.max(0, at - performance.now()));
+    ghostTimers.add(id);
   }
   function handle(ev, now) {
     if (!ev) return;
@@ -97,6 +105,7 @@ export function startRun({ root, ch, mode, app, onEnd }) {
     if (ended) return;
     const now = performance.now();
     if (e.type === 'pedal') { pedal = e.down; return; }
+    if (e.type === 'on') { heldKeys.add(e.midi); lastOn.set(e.midi, now); } else if (e.type === 'off') heldKeys.delete(e.midi);
     const rel = e.t - lat - T0;
     if (e.type === 'on') handle(judge.noteOn(e.midi, rel), now);   // the sound itself is played by main.js
     else if (e.type === 'off') {
@@ -152,6 +161,7 @@ export function startRun({ root, ch, mode, app, onEnd }) {
     if (ended) return;
     ended = true;
     cancelAnimationFrame(raf); off(); unfollow(); ghosts.dispose(); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize);
+    ghostTimers.forEach(clearTimeout); ghostTimers.clear();
     audio.stopBus(bus);
     if (aborted) { store.save(); return onEnd({ aborted: true }); }
     const done = judge.results.map(r => r ?? { kind: 'miss' });

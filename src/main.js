@@ -299,6 +299,7 @@ async function settings() {
       ${sets.length ? `<ul class="sets">${sets.map(n => `<li>${esc(n)} <button class="link" data-del="${esc(n)}">remove</button></li>`).join('')}</ul>` : ''}
       <h2>Help</h2>
       <label><input type="checkbox" id="hints" ${S.keyHints !== false ? 'checked' : ''}> Show the starting key and brand-new notes in gold on the keyboard (they fade by themselves once you know a note)</label>
+      <label><input type="checkbox" id="correct" ${S.correctNote !== false ? 'checked' : ''}> After a mistake in a run, play the right note softly so you hear how it should sound</label>
       <h2>Timing offset</h2>
       <p class="small">If the game says you are always late (or early) while you feel on the beat, adjust this. Positive = the game expects you later. Full calibration comes in Phase 2.</p>
       <label>Offset <input type="range" id="lat" min="-80" max="150" step="5" value="${S.latencyMs}"> <span id="latv">${S.latencyMs} ms</span></label>
@@ -342,6 +343,7 @@ async function settings() {
   $('import').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { store.import(await f.text()); alert('Backup restored.'); map(); } catch { alert('That file is not a valid backup.'); } };
   $('tutorial').onclick = tutorial;
   $('hints').onchange = e => { S.keyHints = e.target.checked; store.save(); };
+  $('correct').onchange = e => { S.correctNote = e.target.checked; store.save(); };
   $('reset').onclick = () => { if (confirm('Delete all progress and statistics? This cannot be undone (unless you downloaded a backup).')) { store.reset(); location.reload(); } };
 }
 

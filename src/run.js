@@ -52,12 +52,19 @@ export function startRun({ root, ch, mode, app, onEnd }) {
   const ctx = audio.ensure();
   const bus = audio.newBus();
   const lat = Number(settings.latencyMs) || 0;
-  const T0 = performance.now() + 700 + COUNT_IN_BEATS * beatMs;   // time of beat 0 (heard)
   const lastBeat = ex.totalBeats;
-  for (let b = -COUNT_IN_BEATS; b < lastBeat; b++) audio.click(T0 + b * beatMs, ((b % 4) + 4) % 4 === 0, bus);
+  let T0 = null;   // time of beat 0 (heard); set once the audio clock is steady
+  let pedal = false, ended = false, raf = 0, clickTimer = 0, nextClick = -COUNT_IN_BEATS;
 
-  let pedal = false, ended = false, raf = 0;
-  if (window.__noteReaderDebug) window.__noteReaderDebug.run = { notes, T0, beatMs, ex };   // for automated play-tests only
+  // Metronome: each click is scheduled just before it is due, from the audio clock's latest reading,
+  // so it lands exactly when its beat reaches the line (scheduling them all at the start let them drift).
+  function scheduleClicks() {
+    const horizon = performance.now() + 200;
+    while (nextClick < lastBeat && T0 + nextClick * beatMs < horizon) {
+      audio.click(T0 + nextClick * beatMs, ((nextClick % 4) + 4) % 4 === 0, bus);
+      nextClick++;
+    }
+  }
 
   function noteFor(i) { return notes[i]; }
   function record(i, ok, played) {
@@ -102,7 +109,7 @@ export function startRun({ root, ch, mode, app, onEnd }) {
   }
 
   const off = input.on(e => {
-    if (ended) return;
+    if (ended || T0 == null) return;
     const now = performance.now();
     if (e.type === 'pedal') { pedal = e.down; return; }
     if (e.type === 'on') { heldKeys.add(e.midi); lastOn.set(e.midi, now); } else if (e.type === 'off') heldKeys.delete(e.midi);
@@ -155,12 +162,21 @@ export function startRun({ root, ch, mode, app, onEnd }) {
     if (judge.done && rel > lastBeat * beatMs + 400) return finish(false);
     raf = requestAnimationFrame(loop);
   }
-  raf = requestAnimationFrame(loop);
+  // wait for a steady audio clock, then start the count-in
+  view.frame(-COUNT_IN_BEATS - 1, fx, goldBars, performance.now(), []);
+  $('count').textContent = 'Starting the sound…';
+  audio.ready().then(() => {
+    if (ended) return;
+    T0 = performance.now() + 700 + COUNT_IN_BEATS * beatMs;
+    if (window.__noteReaderDebug) window.__noteReaderDebug.run = { notes, T0, beatMs, ex };   // for automated play-tests only
+    scheduleClicks(); clickTimer = setInterval(scheduleClicks, 25);
+    raf = requestAnimationFrame(loop);
+  });
 
   function finish(aborted, failed = false) {
     if (ended) return;
     ended = true;
-    cancelAnimationFrame(raf); off(); unfollow(); ghosts.dispose(); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize);
+    cancelAnimationFrame(raf); clearInterval(clickTimer); off(); unfollow(); ghosts.dispose(); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize);
     ghostTimers.forEach(clearTimeout); ghostTimers.clear();
     audio.stopBus(bus);
     if (aborted) { store.save(); return onEnd({ aborted: true }); }

@@ -34,6 +34,26 @@ export class Audio {
   setInstrument(id, sampleSet = null) { this.instrument = id; this.sampleSet = sampleSet; }
   get instrumentName() { return this.instrument === 'samples' ? (this.sampleSet?.name ?? 'Samples') : INSTRUMENTS[this.instrument]?.name; }
 
+  /**
+   * Resolves once the audio clock is really running and its link to the screen clock has settled.
+   * A new audio device starts with its clock frozen for ~0.3 s and a first reading ~20 ms off;
+   * anything scheduled before that lands late.
+   */
+  ready() {
+    const ctx = this.ensure(), start = performance.now();
+    return new Promise(resolve => {
+      let prev = null, stable = 0;
+      const check = () => {
+        const ts = ctx.getOutputTimestamp?.();
+        const off = ts && ts.performanceTime ? ts.performanceTime - ts.contextTime * 1000 : null;
+        const running = ctx.state === 'running' && ctx.currentTime > 0;
+        stable = running && (off == null || (prev != null && Math.abs(off - prev) < 2)) ? stable + 1 : 0;
+        prev = off;
+        if (stable >= 3 || performance.now() - start > 2000) resolve(); else setTimeout(check, 50);
+      };
+      check();
+    });
+  }
   /** Convert a performance.now() time (when it should be HEARD) to AudioContext time. */
   perfToCtx(perfMs) {
     const ts = this.ctx.getOutputTimestamp?.();

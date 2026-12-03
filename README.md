@@ -13,7 +13,8 @@ A rhythm game that teaches you to **read sheet music**, not to memorise songs. S
 - Timing judgement, grades, flow streak, Nerve and failing
 - Note drills
 - Results with trouble notes and misreads
-- Per-note statistics
+- **Levels and XP** (from reading correctly, never from time spent), 32 achievements, and a "road to sight-reading" that shows how far along the whole plan you are
+- **Stats dashboard:** a practice calendar, reading map (every note on the grand staff, coloured by mastery), the last 30 days, reading speed per note, an early/late timing histogram, a misread grid, your runs with grade bands, reading speed per week, fastest tempo per chapter, a keyboard heatmap, a practice clock, personal records and a table of every note. Hover any chart for details.
 - Backup and restore
 
 ## Play it on this computer

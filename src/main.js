@@ -13,6 +13,8 @@ import { startPractice } from './practice.js';
 import { startFreePlay } from './freeplay.js';
 import { notePool, staffFor } from './notepool.js';
 import { INSTRUMENTS } from './instruments.js';
+import { progress } from './progress.js';
+import { statsHTML, wireTips } from './statsview.js';
 import { listSets, importSamples, loadSet, deleteSet } from './samples.js';
 
 const root = document.getElementById('app');
@@ -21,10 +23,12 @@ const { store, input } = app;
 const S = store.state.settings;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 let screenKeys = null;   // per-screen keyboard shortcuts
+let unTips = () => {};   // removes the stats tooltip when leaving that screen
 
 // ---------- live sound for every key you play (all screens), with sustain pedal ----------
 const soundOn = e => e.source === 'computer' || S.synthForMidi;
 input.on(e => {
+  if (e.type === 'on') store.recordKey(e.midi);   // keys played and practice time, on every screen
   if (!soundOn(e)) return;
   if (e.type === 'on') app.audio.keyDown(e.midi, e.velocity);
   else if (e.type === 'off') app.audio.keyUp(e.midi);
@@ -46,6 +50,7 @@ window.addEventListener('keydown', e => { if (app.menu && screenKeys && !e.ctrlK
 
 function show(html, { menu = true, keys = null } = {}) {
   app.menu = menu; screenKeys = keys; app.menuSince = performance.now();
+  unTips(); unTips = () => {};
   root.innerHTML = html;
   const first = root.querySelector('[data-focus]') || root.querySelector('button:not([disabled])');
   first?.focus({ preventScroll: true });
@@ -67,14 +72,27 @@ function map() {
     const focus = open && !st.done && !CHAPTERS.slice(0, ch.id).some(c => store.unlocked(c.id) && !store.chapter(c.id).done) ? ' data-focus' : '';
     return `<button class="chapter ${open ? '' : 'locked'}" data-ch="${ch.id}"${focus}><div class="num">${ch.id}</div><div><h3>${ch.name}</h3><p>${ch.goal}</p>${status}</div></button>`;
   }).join('');
-  show(`<header><h1>Note Reader</h1>${inputChip()}<span class="grow"></span><button class="secondary" id="tut">Tutorial</button><button class="secondary" id="free">Free play</button><button class="secondary" id="nd">Note drill</button><button class="secondary" id="stats">Stats</button><button class="secondary" id="settings">Settings</button></header>
+  show(`<header><h1>Note Reader</h1>${inputChip()}<span class="grow"></span>${levelChip()}<button class="secondary" id="tut">Tutorial</button><button class="secondary" id="free">Free play</button><button class="secondary" id="nd">Note drill</button><button class="secondary" id="stats">Stats</button><button class="secondary" id="settings">Settings</button></header>
     <main class="map"><p class="intro">Each chapter has three steps: <b>1. Lesson</b> (what is new), <b>2. Practice</b> (the music waits for you) and <b>3. Play</b> (with the beat). The tutorial and free play are always here: use them as often as you like.</p>${cards}</main>${footer()}`);
   root.querySelectorAll('.chapter').forEach(b => (b.onclick = () => chapter(CHAPTERS[+b.dataset.ch])));
   root.querySelector('#tut').onclick = () => tutorial();
   root.querySelector('#free').onclick = () => freePlay();
   root.querySelector('#nd').onclick = () => drillSetup();
   root.querySelector('#stats').onclick = stats;
+  root.querySelector('#lvl').onclick = stats;
   root.querySelector('#settings').onclick = settings;
+}
+function levelChip() {
+  const { lvl } = progress(store, { commit: false });
+  return `<button class="lvlchip" id="lvl" title="Your level: open Stats"><b>${lvl.level}</b><span>${lvl.title}<i><em style="width:${(100 * lvl.into) / lvl.need}%"></em></i></span></button>`;
+}
+/** After a run, practice or drill: a banner for a level-up or new achievements. */
+function celebrate() {
+  const p = progress(store);
+  if (!p.levelUp && !p.fresh.length) return '';
+  return `<div class="celebrate">${p.levelUp ? `<div class="lvup">Level up! <b>Level ${p.levelUp}</b> · ${p.lvl.title}</div>` : ''}
+    ${p.fresh.slice(0, 3).map(a => `<div class="newach"><span class="medal">${a.icon}</span> <b>${a.name}</b> ${a.desc} <small>+${a.xp} XP</small></div>`).join('')}
+    ${p.fresh.length > 3 ? `<div class="small">and ${p.fresh.length - 3} more: see Stats</div>` : ''}</div>`;
 }
 
 // ---------- tutorial / free play (replayable any time) ----------
@@ -154,6 +172,7 @@ function practiceResults(ch, r) {
   const unlocked = store.canPlay(ch.id);
   show(`<main class="results">
       <div class="grade ${r.passed ? 'gS' : 'gC'}">${r.firstRight}/${r.total}</div>
+      ${celebrate()}
       <p class="big">${r.passed ? 'Passed! Play (with the beat) is unlocked.' : `Right on the first try. You need ${r.need} to pass: practise again with new music.`}</p>
       <p class="small">Practice never runs out: repeat it as long as you like, even after it is passed.</p>
       <div class="row">
@@ -249,6 +268,7 @@ function results(ch, r) {
       <p class="big">${r.failed ? `Out of Nerve at bar ${r.reachedBar} of ${r.bars}. Furthest ever: bar ${r.furthest}.` : `${acc}% · ${Math.round(s.pitchPct)}% correct notes, ${tend}.`}</p>
       <p class="small">${s.hits}/${s.total} notes · on time (±100 ms): ${Math.round(s.onTimePct)}% · best streak ${r.scorer.maxStreak} · score <span id="pts">0</span></p>
       ${r.msgs.map(m => `<div class="note">${esc(m)}</div>`).join('')}
+      ${celebrate()}
       ${troubleItems.length ? '<h2>Trouble notes</h2><div class="stage mini"><canvas id="cv"></canvas></div>' : ch.rhythmOnly ? '' : '<p>No trouble notes this run.</p>'}
       ${conf ? `<ul class="conf">${conf}</ul>` : ''}
       <div class="row">
@@ -276,6 +296,7 @@ function drillResults(ch, r, nav = null) {
       <div class="grade gS">${r.correct}/${r.total}</div>
       <p class="big">Correct on the first try${r.medianRt ? ` · median ${(r.medianRt / 1000).toFixed(2)} s per note` : ''}</p>
       <p class="small">Goal for a fluent note: 95% correct and under 0.8 s.</p>
+      ${celebrate()}
       ${nav ? perNote(r) : slow ? `<h2>Slowest or least accurate</h2><ul class="conf">${slow}</ul>` : ''}
       <div class="row"><button id="again" data-focus>Drill again</button>${nav ? '' : '<button id="run" class="secondary">Sight-reading run</button>'}<button id="back" class="secondary">${nav?.backLabel ?? 'Chapter'}</button></div>
     </main>${footer()}`, { keys: { Escape: back } });
@@ -295,20 +316,11 @@ function perNote(r) {
 
 // ---------- stats ----------
 function stats() {
-  const rows = CHAPTERS.filter(c => c.items).flatMap(c => c.items).filter((it, i, a) => a.findIndex(x => x.clef === it.clef && x.midi === it.midi) === i).map(it => {
-    const k = itemKey(it.midi, it.clef), n = store.note(k), acc = store.accuracy(k), rt = store.medianRt(k);
-    return `<tr><td>${k.replace(':', ' ')}</td><td class="m-${store.mastery(k)}">${store.mastery(k)}</td><td>${n.seen}</td><td>${acc == null ? '–' : Math.round(acc * 100) + '%'}</td><td>${rt == null ? '–' : (rt / 1000).toFixed(2) + ' s'}</td></tr>`;
-  }).join('');
-  const conf = store.topConfusions(5).map(([k, n]) => { const [w, p] = k.split('>'); return `<li>${p} played for ${w}: ${n}×</li>`; }).join('');
-  const hist = store.state.history.slice(-10).reverse().map(h => `<li>${new Date(h.date).toLocaleDateString()} · ch ${h.chapter} · ${h.grade} ${Math.round(h.accuracy)}% · ${h.bpm} BPM · ${h.mode}</li>`).join('');
-  show(`<header><button class="secondary" id="back">← Chapters</button><h1>Stats</h1></header>
-    <main class="stats">
-      <h2>Notes</h2><p class="small">"Fluent" = 95% correct and a median response under 0.8 s, measured in drills. Accuracy is over the last 20 times you saw the note.</p>
-      <table><tr><th>Note</th><th>Status</th><th>Seen</th><th>Accuracy</th><th>Speed</th></tr>${rows}</table>
-      ${conf ? `<h2>Most common misreads</h2><ul>${conf}</ul>` : ''}
-      ${hist ? `<h2>Recent runs</h2><ul>${hist}</ul>` : ''}
-    </main>${footer()}`, { keys: { Escape: map } });
+  const p = progress(store);
+  show(`<header><button class="secondary" id="back">← Chapters</button><h1>Stats</h1><span class="grow"></span><span class="small">Hover any chart for details</span></header>
+    <main class="stats">${statsHTML(store, p)}</main>${footer()}`, { keys: { Escape: map } });
   root.querySelector('#back').onclick = map;
+  unTips = wireTips(root.querySelector('main'));
 }
 
 // ---------- instruments ----------

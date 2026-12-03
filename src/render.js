@@ -361,7 +361,7 @@ function tick(g, x, y, s, color) {
   g.strokeStyle = color; g.lineWidth = 2.4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + s * 0.35, y + s * 0.35); g.lineTo(x + s, y - s * 0.4); g.stroke();
 }
 
-const CLEF_FONT = '"Segoe UI Symbol", "Noto Music", "Apple Symbols", "Bravura", serif';
+export const CLEF_FONT = '"Segoe UI Symbol", "Noto Music", "Apple Symbols", "Bravura", serif';
 const CLEF_CHAR = { treble: '𝄞', bass: '𝄢' };
 const clefInfo = new Map();
 

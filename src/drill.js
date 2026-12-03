@@ -94,8 +94,9 @@ export function startDrill({ root, ch, items, count = 20, title, app, onEnd, wei
     if (ended) return;
     ended = true; cancelAnimationFrame(raf); clearTimeout(help); off(); unfollow(); ghosts.dispose();
     window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize);
-    store.save();
     const ok = results.filter(r => r.ok), rts = ok.map(r => r.rt).sort((a, b) => a - b);
+    if (results.length) store.recordDrill({ total: results.length, correct: ok.length, medianRt: rts.length ? rts[rts.length >> 1] : null });
+    else store.save();
     const per = {};
     results.forEach(r => { (per[r.key] ??= { ok: 0, n: 0, rts: [] }); per[r.key].n++; if (r.ok) { per[r.key].ok++; per[r.key].rts.push(r.rt); } });
     const slow = Object.entries(per).map(([key, v]) => ({ key, med: v.rts.length ? v.rts.sort((a, b) => a - b)[v.rts.length >> 1] : 9999, acc: v.ok / v.n }))

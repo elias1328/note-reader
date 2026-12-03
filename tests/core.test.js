@@ -291,3 +291,73 @@ test('note drill pool: notes unlock with the lesson that teaches them', async ()
   assert.equal(staffFor(pool.slice(0, 2)), 'treble');
   assert.equal(staffFor([pool[0], pool.find(n => n.clef === 'bass')]), 'grand');
 });
+
+// ---------- tracking, levels, achievements ----------
+import { emptyTrack, trackKey, trackTiming, dayRuns, addDays, dayKey, record, IDLE_GAP, TIMING_RANGE, TIMING_BIN } from '../src/track.js';
+import { levelFor, xpToNext, progress, taughtNotes, chapterProgress, ACHIEVEMENTS } from '../src/progress.js';
+
+test('tracking: practice time ignores long pauses, timing bins clamp', () => {
+  const tr = emptyTrack(), d = new Date(2026, 11, 3, 20, 15);
+  trackKey(tr, 60, 1000, null, d);
+  trackKey(tr, 62, 1500, 1000, d);               // 0.5 s counts
+  trackKey(tr, 64, 1500 + IDLE_GAP + 1, 1500, d); // long pause: not counted
+  assert.equal(tr.days['2026-12-03'].ms, 500);
+  assert.equal(tr.hours[20], 500);
+  assert.equal(tr.total.keys, 3);
+  trackTiming(tr, 'perfect', 0, d); trackTiming(tr, 'good', -999, d); trackTiming(tr, 'good', 999, d);
+  assert.equal(tr.timing[TIMING_RANGE / TIMING_BIN], 1);
+  assert.equal(tr.timing[0], 1); assert.equal(tr.timing.at(-1), 1);
+  assert.equal(tr.total.perfect, 1);
+});
+
+test('tracking: day runs and records', () => {
+  const tr = emptyTrack(), t = '2026-12-03';
+  for (const k of [t, addDays(t, -1), addDays(t, -2), addDays(t, -5), addDays(t, -6), addDays(t, -7), addDays(t, -8)]) tr.days[k] = { notes: 3, ms: 0 };
+  assert.deepEqual(dayRuns(tr, t), { current: 3, best: 4 });
+  assert.deepEqual(dayRuns(tr, addDays(t, 1)), { current: 3, best: 4 });   // today not played yet: the run still counts
+  assert.equal(dayRuns(tr, addDays(t, 2)).current, 0);
+  assert.equal(record(tr, 'x', 5), true); assert.equal(record(tr, 'x', 4), false); assert.equal(record(tr, 'x', 6), true);
+  assert.equal(record(tr, 'y', 900, { lower: true }), true); assert.equal(record(tr, 'y', 950, { lower: true }), false);
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(dayKey(new Date(2026, 0, 5)), '2026-01-05');
+});
+
+test('levels: XP curve and titles', () => {
+  assert.equal(levelFor(0).level, 1);
+  assert.equal(levelFor(xpToNext(1) - 1).level, 1);
+  assert.equal(levelFor(xpToNext(1)).level, 2);
+  const l = levelFor(xpToNext(1) + xpToNext(2) + 7);
+  assert.equal(l.level, 3); assert.equal(l.into, 7); assert.equal(l.title, 'Key finder');
+  assert.equal(levelFor(0).nextTitle, 'Key finder');
+});
+
+test('progress: store hooks feed XP and achievements, old saves are back-filled', () => {
+  const st = new Store(memStorage());
+  for (let i = 0; i < 12; i++) st.recordNote('treble:C4', true, 500);
+  st.recordTiming('perfect', 4);
+  st.lessonSeen(1);
+  const p = progress(st);
+  assert.equal(p.s.ok, 12);
+  assert.ok(p.fresh.some(a => a.id === 'first-note'));
+  assert.ok(p.fresh.some(a => a.id === 'fluent-1'));                 // 12 right at 0.5 s = fluent
+  assert.ok(st.state.track.fluentEver['treble:C4']);
+  assert.equal(progress(st).fresh.length, 0);                        // only announced once
+  assert.ok(p.xp.total >= 12 + 1 + 40 + 100);
+  assert.equal(taughtNotes().length, new Set(CHAPTERS.flatMap(c => (c.items || []).map(i => i.clef + i.midi))).size);
+  assert.ok(ACHIEVEMENTS.every(a => a.id && a.xp > 0));
+  // a save from before tracking: totals rebuilt from note stats and run history
+  const m = memStorage();
+  m.setItem('noteReader.v1', JSON.stringify({ curriculum: 2, notes: { 'treble:C4': { seen: 10, recent: [1, 1, 1, 1, 1, 1, 1, 1, 0, 0], rts: [], last: 0 } }, history: [{ date: '2026-11-30T10:00:00Z', chapter: 1, accuracy: 90 }] }));
+  const old = new Store(m);
+  assert.equal(old.state.track.total.notes, 10);
+  assert.equal(old.state.track.total.ok, 8);
+  assert.equal(Object.values(old.state.track.days).reduce((t, d) => t + d.runs, 0), 1);
+});
+
+test('progress: chapter progress runs 0..1 through lesson, practice, tempo steps and gate', () => {
+  const ch = CHAPTERS[2], base = { step: 0, topPasses: 0, done: false, lessonDone: false, practiceDone: false };
+  const a = chapterProgress(ch, base), b = chapterProgress(ch, { ...base, lessonDone: true, practiceDone: true });
+  const c = chapterProgress(ch, { ...base, lessonDone: true, practiceDone: true, step: 2, topPasses: 2 });
+  assert.equal(a, 0); assert.ok(b > a && c > b && c < 1);
+  assert.equal(chapterProgress(ch, { ...base, done: true }), 1);
+});

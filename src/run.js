@@ -99,6 +99,7 @@ export function startRun({ root, ch, mode, app, onEnd }) {
       const n = noteFor(i), key = ch.rhythmOnly ? null : itemKey(n.midi, n.clef);
       fx[evIndex[i]] = { state: 'hit', timing: ev.timing, delta: ev.delta, at: now, name: key && mode !== 'testout' && store.showNameAfterHit(key) };
       record(i, true);
+      store.recordTiming(ev.timing, ev.delta);
     } else if (ev.kind === 'wrong') {
       fx[evIndex[i]] = { state: 'wrong', played: ev.played, at: now }; record(i, false, ev.played); ghost(i);
     } else if (ev.kind === 'miss') {
@@ -186,7 +187,8 @@ export function startRun({ root, ch, mode, app, onEnd }) {
     const reachedBar = failed ? (notes[Math.max(0, judge.first - 1)]?.bar ?? 0) + 1 : ex.bars;
     const chState = store.chapter(ch.id);
     if (failed) chState.furthest = Math.max(chState.furthest || 0, reachedBar);
-    const msgs = store.applyRun(ch.id, { mode, summary, gatePass, bpm, failed });
+    const ms = Math.max(0, performance.now() - T0);
+    const msgs = store.applyRun(ch.id, { mode, summary, gatePass, bpm, failed, streak: scorer.maxStreak, score: scorer.points, ms });
     const trouble = Object.entries(runTrouble).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
     const confusions = Object.entries(runConf).sort((a, b) => b[1] - a[1]).slice(0, 3);
     onEnd({ summary, scorer, msgs, failed, gatePass, bpm, mode, reachedBar, bars: ex.bars, furthest: chState.furthest, trouble, confusions, seed: ex.seed });

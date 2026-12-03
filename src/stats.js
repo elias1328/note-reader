@@ -1,6 +1,7 @@
 // Progress + per-note statistics, saved in the browser (localStorage).
 // Storage is injectable so the logic can be tested in Node.
 import { CHAPTERS, CURRICULUM_VERSION, PRACTICE_PASS } from './chapters.js';
+import { emptyTrack, trackNote, trackTiming, trackKey, trackActivity, record, backfill } from './track.js';
 
 const KEY = 'noteReader.v1';
 const RECENT = 20;          // how many recent attempts per note are kept
@@ -12,7 +13,8 @@ export function emptyState() {
     chapters: emptyChapters(),
     notes: {},              // itemKey -> {seen, recent:[0/1], rts:[ms], last: dayNumber}
     confusions: {},         // "written>played" -> count
-    history: [],            // [{date, chapter, mode, bpm, accuracy, grade, passed}]
+    history: [],            // [{date, chapter, mode, bpm, accuracy, grade, passed, ...}]
+    track: emptyTrack(),    // days, timing, keys, hours, records, achievements (track.js)
   };
 }
 
@@ -27,9 +29,12 @@ export class Store {
         // the chapter list changed: keep settings and note statistics, restart chapter progress
         if (saved.curriculum !== CURRICULUM_VERSION) { delete saved.chapters; saved.curriculum = CURRICULUM_VERSION; }
         this.state = merge(emptyState(), saved);
+        if (!saved.track) backfill(this.state.track, this.state);
       }
     } catch { /* corrupt data: start fresh */ }
   }
+  /** For frequent events (key presses): save at most every few seconds. */
+  saveSoon() { if (!this._saveT) this._saveT = setTimeout(() => { this._saveT = 0; this.save(); }, 3000); }
   save() { try { this.storage?.setItem(KEY, JSON.stringify(this.state)); } catch { /* storage full or blocked */ } }
   export() { return JSON.stringify(this.state, null, 1); }
   import(json) { this.state = merge(emptyState(), JSON.parse(json)); this.save(); }
@@ -43,6 +48,9 @@ export class Store {
     n.seen++; n.last = today();
     n.recent.push(correct ? 1 : 0); if (n.recent.length > RECENT) n.recent.shift();
     if (rt != null && correct) { n.rts.push(Math.round(rt)); if (n.rts.length > RECENT) n.rts.shift(); }
+    const tr = this.state.track;
+    trackNote(tr, correct, correct ? rt : null);
+    if (!tr.fluentEver[key] && this.mastery(key) === 'fluent') tr.fluentEver[key] = new Date().toISOString();
     if (!correct && playedName && writtenName) {
       const c = `${writtenName}>${playedName}`;
       this.state.confusions[c] = (this.state.confusions[c] || 0) + 1;
@@ -65,6 +73,24 @@ export class Store {
   }
   /** While a note is still new, its name is shown briefly after a hit. */
   showNameAfterHit(key) { return this.note(key).seen < 20; }
+  // ---- activity tracking (see track.js) ----
+  get track() { return this.state.track; }
+  recordTiming(timing, delta) { trackTiming(this.state.track, timing, delta); }
+  recordKey(midi) {
+    const now = performance.now();
+    trackKey(this.state.track, midi, now, this._lastKey);
+    this._lastKey = now;
+    this.saveSoon();
+  }
+  recordActivity(kind) { trackActivity(this.state.track, kind); this.save(); }
+  /** A finished drill: counts toward the day and the drill records. */
+  recordDrill({ total, correct, medianRt }) {
+    const tr = this.state.track;
+    trackActivity(tr, 'drills');
+    record(tr, 'longestDrill', total);
+    if (total >= 20 && correct / total >= 0.9) record(tr, 'fastestDrill', medianRt, { lower: true });
+    this.save();
+  }
   topConfusions(limit = 3) {
     return Object.entries(this.state.confusions).sort((a, b) => b[1] - a[1]).slice(0, limit);
   }
@@ -73,12 +99,14 @@ export class Store {
   chapter(id) { return (this.state.chapters[id] ??= emptyChapter()); }
   /** Play (scored) needs the lesson, and for note chapters a passed Practice. */
   canPlay(id) { const st = this.chapter(id); return st.done || (st.lessonDone && (CHAPTERS[id].practice === false || st.practiceDone)); }
-  lessonSeen(id) { this.chapter(id).lessonDone = true; this.save(); }
+  lessonSeen(id) { this.chapter(id).lessonDone = true; trackActivity(this.state.track, 'lessons'); this.save(); }
   /** Returns true if this practice passed (and unlocked Play). */
   applyPractice(id, firstTry, total) {
     const st = this.chapter(id), passed = total > 0 && firstTry / total >= PRACTICE_PASS;
     if (passed) st.practiceDone = true;
     st.lessonDone = true;
+    trackActivity(this.state.track, 'practices');
+    record(this.state.track, 'bestPractice', total ? Math.round((100 * firstTry) / total) : null);
     this.save();
     return passed;
   }
@@ -92,11 +120,21 @@ export class Store {
    * - a test-out run that is a gate pass completes the chapter at once
    * - 2 runs in a row below 75% move you back one tempo step
    */
-  applyRun(chId, { mode, summary, gatePass, bpm, failed }) {
+  applyRun(chId, { mode, summary, gatePass, bpm, failed, streak = null, score = null, ms = null }) {
     const ch = CHAPTERS[chId], st = this.chapter(chId), msgs = [];
     const top = ch.tempos.length - 1;
     const passed = !failed && summary.accuracy >= 92;
-    this.state.history.push({ date: new Date().toISOString(), chapter: chId, mode, bpm, accuracy: Math.round(summary.accuracy * 10) / 10, grade: summary.grade, passed });
+    const r1 = x => Math.round(x * 10) / 10;
+    this.state.history.push({
+      date: new Date().toISOString(), chapter: chId, mode, bpm, accuracy: r1(summary.accuracy), grade: summary.grade, passed,
+      failed: !!failed, gate: !!gatePass, pitch: r1(summary.pitchPct), onTime: r1(summary.onTimePct), offset: Math.round(summary.medianDelta || 0),
+      hits: summary.hits, total: summary.total, streak, score, ms: ms == null ? null : Math.round(ms),
+    });
+    const tr = this.state.track;
+    trackActivity(tr, 'runs');
+    record(tr, 'bestStreak', streak); record(tr, 'bestScore', score);
+    if (passed && !ch.rhythmOnly) record(tr, 'topBpm', bpm);
+    if (passed && ms && !ch.rhythmOnly) record(tr, 'readingSpeed', Math.round((summary.hits / ms) * 60000));
     if (!st.best || summary.accuracy > st.best) st.best = Math.round(summary.accuracy * 10) / 10;
 
     if (mode === 'testout') {

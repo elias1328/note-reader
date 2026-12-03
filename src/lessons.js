@@ -119,12 +119,26 @@ export const LESSONS = {
       { title: 'Skips', text: `<p>From now on notes can <b>skip</b>: line to the next line, or space to the next space. On the keyboard you jump over one white key.</p>`,
         staff: { kind: 'treble', notes: [] }, hintAll: true,
         task: { type: 'play', seq: [tr('C4', { label: 'line' }), tr('E4', { label: 'line' }), tr('G4', { label: 'line' })], say: 'C, E, G: line, line, line. Each is a skip.' } },
-      { title: 'A and B', text: `<p><b>A</b> is the second space, <b>B</b> is the middle line. Your hand has to move up: that's normal.</p>`,
+      { title: 'A and B', text: `<p><b>A</b> is the second space, <b>B</b> is the middle line.</p><p>In the C position your little finger (5) is on G, so A and B are out of reach. For now just play them; the next cards show which fingers to use.</p>`,
         staff: { kind: 'treble', notes: [] }, hint: true,
         task: { type: 'play', seq: [tr('G4', { label: 'G' }), tr('A4', { label: 'A' }), tr('B4', { label: 'B' })], say: 'G, A, B.' } },
       { title: 'High C: a landmark', text: `<p><b>C5</b> is in the <b>third space</b>. It's the C one octave (8 white keys) above middle C. Another landmark.</p>`,
         staff: { kind: 'treble', notes: [] }, hint: true,
         task: { type: 'play', seq: [tr('C4', { label: 'middle C' }), tr('C5', { label: 'high C' }), tr('C4'), tr('C5')], say: 'Middle C, high C, and again.' } },
+      { title: 'Eight notes, five fingers', text: `<p>Fingering is not optional: good fingering lets your hand find notes <b>without looking</b>, and that is what makes reading at tempo possible.</p>
+          <p>Going <b>up</b> from middle C: play C D E with fingers <b>1 2 3</b>. Then pass your <b>thumb under</b> your hand onto F, and go on F G A B C with <b>1 2 3 4 5</b>.</p>
+          <p>The small numbers under the notes are the fingers.</p>`,
+        staff: { kind: 'treble', notes: [] }, hintAll: true,
+        task: { type: 'play', seq: [['C4', 1], ['D4', 2], ['E4', 3], ['F4', '1 (thumb under)'], ['G4', 2], ['A4', 3], ['B4', 4], ['C5', 5]].map(([n, f]) => tr(n, { label: String(f) })), say: 'Up the octave: 1 2 3, thumb under, 1 2 3 4 5.' } },
+      { title: 'Coming back down', text: `<p>Going <b>down</b> from high C it's the mirror: C B A G F with <b>5 4 3 2 1</b>, then <b>cross finger 3 over</b> your thumb onto E, and finish E D C with <b>3 2 1</b>.</p>`,
+        staff: { kind: 'treble', notes: [] }, hintAll: true,
+        task: { type: 'play', seq: [['C5', 5], ['B4', 4], ['A4', 3], ['G4', 2], ['F4', 1], ['E4', '3 (over)'], ['D4', 2], ['C4', 1]].map(([n, f]) => tr(n, { label: String(f) })), say: 'Down the octave: 5 4 3 2 1, cross 3 over, 3 2 1.' } },
+      { title: 'Fingers in real music', text: `<p>In real pieces the notes jump around, so there isn't one fixed fingering for every tune. Use these rules:</p>
+          <p>1. <b>Look ahead</b> a few notes and put your hand where they fit under your fingers.<br>
+          2. Melody stays low (C to G)? Stay in the <b>C position</b>: 1 on C.<br>
+          3. Melody goes high (G to high C)? Move your hand so <b>1 is on F</b> (F G A B C = 1 2 3 4 5).<br>
+          4. Moving through in one run? <b>Thumb under</b> going up, <b>3 over</b> going down.</p>
+          <p>Printed music often writes small finger numbers above the notes. When it does, follow them.</p>` },
       { title: 'Read the octave', text: `<p>All of them, from high C down to middle C.</p>`,
         staff: { kind: 'treble', notes: [] },
         task: { type: 'play', seq: ['C5', 'B4', 'A4', 'G4', 'F4', 'E4', 'D4', 'C4'].map(x => tr(x)), say: 'Read and play.' } },

@@ -30,6 +30,15 @@ Without a keyboard, choose "computer keys":
 - **W E T Y U** = the black keys
 - **Z / X** = octave down / up
 
+## Instruments
+In **Settings → Sound** you can choose an instrument:
+- **Built-in:** soft piano, electric piano, organ, or pure tone.
+- **Your own samples:** choose **Load a sample folder…** and pick a folder with one audio file per note. The game reads wav, ogg, mp3 and flac, and also FL Studio's Ogg-in-WAV files.
+  - Each file's note is taken from its name (for example `C4.wav`). For numbered files, the game listens to the files to work out the notes.
+  - Samples are stored in your browser only and are never uploaded.
+  - FL Studio example: `C:\Program Files\Image-Line\FL Studio 2025\Data\Patches\Packs\Instruments\Keyboard\Close Grand`.
+  - Sample packs are usually licensed for your own use only, so don't commit them to this repository.
+
 ## Put it on GitHub Pages
 1. Create a GitHub repository and push this folder to it.
 2. In the repository, open **Settings → Pages**, choose **Deploy from a branch**, then select `main` and `/ (root)`.

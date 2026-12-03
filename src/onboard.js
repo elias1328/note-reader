@@ -6,14 +6,9 @@ export function startOnboarding({ root, app, onDone }) {
   const { store, audio, input } = app;
   const settings = store.state.settings;
   let off = () => {}, cleanup = () => {};
-  const sounding = new Map();
   const listen = fn => {
     off();
-    off = input.on(e => {
-      if (e.type === 'on' && (e.source === 'computer' || settings.synthForMidi)) { audio.ensure(); sounding.set(e.midi, audio.note(e.midi, { velocity: e.velocity })); }
-      if (e.type === 'off') { sounding.get(e.midi)?.(); sounding.delete(e.midi); }
-      if (e.type === 'on') fn(e);
-    });
+    off = input.on(e => { if (e.type === 'on') fn(e); });
   };
   const finish = () => { off(); cleanup(); settings.onboarded = true; store.save(); onDone(); };
 

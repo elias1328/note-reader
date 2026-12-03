@@ -89,3 +89,9 @@ table { border-collapse: collapse; width: 100%; max-width: 700px; } td, th { tex
 .kbd { width: 100%; max-width: 420px; display: block; margin: 12px 0; }
 
 @media (prefers-reduced-motion: reduce) { .grade { animation: none; } .game { transition: none; } }
+.sets { color: var(--dim); }
+code { background: #262a2f; padding: 1px 6px; border-radius: 4px; font-size: 14px; word-break: break-all; }
+select { font: inherit; font-size: 16px; padding: 8px; border-radius: 8px; background: var(--panel); color: var(--text); border: 2px solid #3A3F45; }
+.sets { color: var(--dim); }
+code { background: #262a2f; padding: 1px 6px; border-radius: 4px; font-size: 14px; word-break: break-all; }
+select { font: inherit; font-size: 16px; padding: 8px; border-radius: 8px; background: var(--panel); color: var(--text); border: 2px solid #3A3F45; }

@@ -62,6 +62,17 @@ export class StaffView {
   }
 
   /**
+   * Scroll position with smoothed speed: averaging over a short window removes the sudden speed
+   * changes between short and long notes, so the staff glides instead of jerking.
+   */
+  scrollX(beat) {
+    const h = 0.45, n = 9;
+    let s = 0;
+    for (let i = 0; i < n; i++) s += this.xAt(beat - h + (2 * h * i) / (n - 1));
+    return s / n;
+  }
+
+  /**
    * Draw one frame.
    * fx: per-note feedback, indexed like ex.events: {state:'hit'|'wrong'|'miss', timing, delta, played, at, name, short}
    * goldBars: Set of bar numbers played all-perfect.
@@ -69,7 +80,7 @@ export class StaffView {
   frame(beat, fx, goldBars, now) {
     const g = this.g;
     g.fillStyle = COLORS.paper; g.fillRect(0, 0, this.W, this.H);
-    const off = this.playX - this.xAt(beat);
+    const off = Math.round((this.playX - this.scrollX(beat)) * 2) / 2;
     const X = x => x + off;
     // gold bars
     let prevX = this.slots[0].x;

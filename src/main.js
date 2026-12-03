@@ -4,10 +4,12 @@ import { Store } from './stats.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { StaffView, COLORS } from './render.js';
-import { itemKey, fromName } from './music.js';
+import { itemKey, fromName, noteName as noteLabel } from './music.js';
 import { startRun } from './run.js';
 import { startDrill } from './drill.js';
 import { startOnboarding } from './onboard.js';
+import { INSTRUMENTS } from './instruments.js';
+import { listSets, importSamples, loadSet, deleteSet } from './samples.js';
 
 const root = document.getElementById('app');
 const app = { store: new Store(), input: new Input(), audio: new Audio(), menu: false, menuSince: 0 };
@@ -15,6 +17,15 @@ const { store, input } = app;
 const S = store.state.settings;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 let screenKeys = null;   // per-screen keyboard shortcuts
+
+// ---------- live sound for every key you play (all screens), with sustain pedal ----------
+const soundOn = e => e.source === 'computer' || S.synthForMidi;
+input.on(e => {
+  if (!soundOn(e)) return;
+  if (e.type === 'on') app.audio.keyDown(e.midi, e.velocity);
+  else if (e.type === 'off') app.audio.keyUp(e.midi);
+  else if (e.type === 'pedal') app.audio.setPedal(e.down);
+});
 
 // ---------- menu control from the MIDI keyboard: C4 = OK, D4 = next, B3 = previous ----------
 input.on(e => {
@@ -178,13 +189,54 @@ function stats() {
   root.querySelector('#back').onclick = map;
 }
 
+// ---------- instruments ----------
+async function applyInstrument() {
+  const id = S.instrument || 'soft-piano';
+  app.audio.setVolume(S.volume ?? 0.8);
+  if (id.startsWith('samples:')) {
+    const ctx = app.audio.ensure();
+    try {
+      const set = await loadSet(ctx, id.slice(8));
+      if (set) { app.audio.setInstrument('samples', set); return; }
+    } catch (err) { console.warn('could not load samples', err); }
+    S.instrument = 'soft-piano'; store.save();
+  }
+  app.audio.setInstrument(INSTRUMENTS[id] ? id : 'soft-piano');
+}
+function testSound() {
+  const ctx = app.audio.ensure(), t = ctx.currentTime + 0.05;
+  [60, 64, 67, 72].forEach((m, i) => app.audio.note(m, { velocity: 85, when: t + i * 0.22, dur: 0.6 }));
+  app.audio.note(48, { velocity: 70, when: t + 0.9, dur: 1.2 });
+  [60, 64, 67].forEach(m => app.audio.note(m, { velocity: 70, when: t + 0.9, dur: 1.2 }));
+}
+const nameOf = n => n.replace(/[^\w .()-]/g, '').trim() || 'My samples';
+
 // ---------- settings ----------
-function settings() {
+async function settings() {
+  const sets = await listSets().catch(() => []);
   show(`<header><button class="secondary" id="back">← Chapters</button><h1>Settings</h1></header>
     <main class="settings">
       <h2>Input</h2><p>${inputChip()}</p>
       <div class="row"><button id="midi">Connect MIDI keyboard</button><button id="comp" class="secondary">Use computer keys</button></div>
       <label><input type="checkbox" id="synth" ${S.synthForMidi ? 'checked' : ''}> Play sound from the computer for MIDI keys (turn off if your keyboard has speakers)</label>
+      <h2>Sound</h2>
+      <div class="row">
+        <label>Instrument <select id="inst">
+          ${Object.entries(INSTRUMENTS).map(([id, i]) => `<option value="${id}" ${S.instrument === id || (!S.instrument && id === 'soft-piano') ? 'selected' : ''}>${i.name}</option>`).join('')}
+          ${sets.map(n => `<option value="samples:${esc(n)}" ${S.instrument === 'samples:' + n ? 'selected' : ''}>${esc(n)} (your samples)</option>`).join('')}
+        </select></label>
+        <button id="test" class="secondary">Test sound</button>
+        <label>Volume <input type="range" id="vol" min="0" max="1" step="0.05" value="${S.volume ?? 0.8}"></label>
+      </div>
+      <h3>Your own samples</h3>
+      <p class="small">Choose a folder with one audio file per note (wav, ogg, mp3, flac). The game works out each file's note from its name or by listening to it, and stores the samples <b>in this browser only</b>. They are never uploaded.
+      FL Studio's pianos work directly, for example <code>C:\\Program Files\\Image-Line\\FL Studio 2025\\Data\\Patches\\Packs\\Instruments\\Keyboard\\Close Grand</code> (or <code>Stage Grand</code>).</p>
+      <div class="row">
+        <label class="button secondary">Load a sample folder…<input type="file" id="folder" webkitdirectory multiple hidden></label>
+        <label class="button secondary">Load sample files…<input type="file" id="files" multiple accept=".wav,.ogg,.mp3,.flac,audio/*" hidden></label>
+      </div>
+      <p class="status" id="imp"></p>
+      ${sets.length ? `<ul class="sets">${sets.map(n => `<li>${esc(n)} <button class="link" data-del="${esc(n)}">remove</button></li>`).join('')}</ul>` : ''}
       <h2>Timing offset</h2>
       <p class="small">If the game says you are always late (or early) while you feel on the beat, adjust this. Positive = the game expects you later. Full calibration comes in Phase 2.</p>
       <label>Offset <input type="range" id="lat" min="-80" max="150" step="5" value="${S.latencyMs}"> <span id="latv">${S.latencyMs} ms</span></label>
@@ -196,6 +248,29 @@ function settings() {
   $('midi').onclick = async () => { try { app.audio.ensure(); await input.connectMidi(() => settings()); S.input = 'midi'; store.save(); settings(); } catch { alert('MIDI is not available. Use Chrome or Edge, and allow MIDI access.'); } };
   $('comp').onclick = () => { input.enableComputerKeys(); S.input = 'computer'; store.save(); settings(); };
   $('synth').onchange = e => { S.synthForMidi = e.target.checked; store.save(); };
+  $('inst').onchange = async e => { S.instrument = e.target.value; store.save(); $('imp').textContent = 'Loading…'; await applyInstrument(); $('imp').textContent = `Instrument: ${app.audio.instrumentName}`; testSound(); };
+  $('test').onclick = testSound;
+  $('vol').oninput = e => { S.volume = Number(e.target.value); app.audio.setVolume(S.volume); store.save(); };
+  const doImport = async files => {
+    if (!files?.length) return;
+    const first = files[0].webkitRelativePath?.split('/')[0];
+    const name = nameOf(first || 'My samples');
+    try {
+      const r = await importSamples(files, name, (d, n) => ($('imp').textContent = `Reading samples… ${d}/${n}`));
+      S.instrument = 'samples:' + r.name; store.save();
+      await applyInstrument();
+      await settings();
+      $('imp').textContent = `Loaded "${r.name}": ${r.count} samples from ${noteLabel(r.low)} to ${noteLabel(r.high)}${r.skipped ? ` (${r.skipped} files could not be read)` : ''}.`;
+      testSound();
+    } catch (err) { $('imp').textContent = 'Could not load these samples: ' + err.message; }
+  };
+  $('folder').onchange = e => doImport(e.target.files);
+  $('files').onchange = e => doImport(e.target.files);
+  root.querySelectorAll('[data-del]').forEach(b => (b.onclick = async () => {
+    await deleteSet(b.dataset.del);
+    if (S.instrument === 'samples:' + b.dataset.del) { S.instrument = 'soft-piano'; store.save(); await applyInstrument(); }
+    settings();
+  }));
   $('lat').oninput = e => { S.latencyMs = Number(e.target.value); $('latv').textContent = S.latencyMs + ' ms'; store.save(); };
   $('export').onclick = () => {
     const a = document.createElement('a');
@@ -209,6 +284,7 @@ function settings() {
 
 // ---------- start ----------
 async function boot() {
+  applyInstrument();
   if (S.input === 'computer') input.enableComputerKeys();
   if (S.input === 'midi' && input.midiSupported) {
     try { await input.connectMidi(() => { if (app.menu && root.querySelector('.chip')) root.querySelectorAll('.chip').forEach(c => (c.outerHTML = inputChip())); }); } catch { /* permission not granted yet */ }

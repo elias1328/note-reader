@@ -51,7 +51,6 @@ export function startRun({ root, ch, mode, app, onEnd }) {
   const lastBeat = ex.totalBeats;
   for (let b = -COUNT_IN_BEATS; b < lastBeat; b++) audio.click(T0 + b * beatMs, ((b % 4) + 4) % 4 === 0, bus);
 
-  const sounding = new Map();
   let pedal = false, ended = false, raf = 0;
   if (window.__noteReaderDebug) window.__noteReaderDebug.run = { notes, T0, beatMs, ex };   // for automated play-tests only
 
@@ -94,11 +93,8 @@ export function startRun({ root, ch, mode, app, onEnd }) {
     const now = performance.now();
     if (e.type === 'pedal') { pedal = e.down; return; }
     const rel = e.t - lat - T0;
-    if (e.type === 'on') {
-      if (e.source === 'computer' || settings.synthForMidi) sounding.set(e.midi, audio.note(e.midi, { velocity: e.velocity, bus }));
-      handle(judge.noteOn(e.midi, rel), now);
-    } else if (e.type === 'off') {
-      sounding.get(e.midi)?.(); sounding.delete(e.midi);
+    if (e.type === 'on') handle(judge.noteOn(e.midi, rel), now);   // the sound itself is played by main.js
+    else if (e.type === 'off') {
       if (pedal) judge.pedalHolds(e.midi); else handle(judge.noteOff(e.midi, rel), now);
     }
   });
@@ -145,7 +141,7 @@ export function startRun({ root, ch, mode, app, onEnd }) {
     if (ended) return;
     ended = true;
     cancelAnimationFrame(raf); off(); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize);
-    sounding.forEach(stop => stop()); audio.stopBus(bus);
+    audio.stopBus(bus);
     if (aborted) { store.save(); return onEnd({ aborted: true }); }
     const done = judge.results.map(r => r ?? { kind: 'miss' });
     const summary = summarize(done);

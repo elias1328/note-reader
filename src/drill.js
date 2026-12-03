@@ -20,7 +20,6 @@ export function startDrill({ root, ch, items, count = 20, title, app, onEnd }) {
 
   const results = [];  // {key, ok, rt}
   let k = 0, cur = null, prev = -1, shownAt = 0, f = null, firstTry = true, help = null, busy = false, ended = false;
-  const sounding = new Map();
 
   function pick() {
     const w = items.map((it, i) => (i === prev && items.length > 1 ? 0 : 1 + store.weakness(itemKey(it.midi, it.clef))));
@@ -53,9 +52,7 @@ export function startDrill({ root, ch, items, count = 20, title, app, onEnd }) {
 
   const off = input.on(e => {
     if (ended || !cur) return;
-    if (e.type === 'off') { sounding.get(e.midi)?.(); sounding.delete(e.midi); return; }
     if (e.type !== 'on') return;
-    if (e.source === 'computer' || settings.synthForMidi) sounding.set(e.midi, audio.note(e.midi, { velocity: e.velocity }));
     if (busy) return;
     const key = itemKey(cur.midi, cur.clef), now = performance.now();
     if (e.midi === cur.midi) {
@@ -80,7 +77,6 @@ export function startDrill({ root, ch, items, count = 20, title, app, onEnd }) {
   function finish(aborted = false) {
     if (ended) return;
     ended = true; clearTimeout(help); off(); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize);
-    sounding.forEach(s => s());
     store.save();
     const ok = results.filter(r => r.ok), rts = ok.map(r => r.rt).sort((a, b) => a - b);
     const per = {};

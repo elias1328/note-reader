@@ -79,7 +79,7 @@ Each chapter ends in a **Gate Exam** (see §6). Every chapter after Chapter 2 mi
 ## 4. Gameplay
 
 ### 4.1 How the music looks (it changes with your level)
-Notes are always real engraving: the Bravura music font, clefs, bar lines, stems and beams, and **engraved spacing** (not "distance = time").
+Notes are always real engraving: the Bravura music font, clefs, bar lines, stems and beams, and noteheads, stems and rests drawn by engraving rules. **Spacing is proportional while scrolling** (each beat takes the same width): see the decision table.
 
 | Chapters | View |
 |---|---|
@@ -349,7 +349,7 @@ Every phase is playable and useful on its own. **Phase 1 alone already teaches y
 | Wait mode | The UX specialist wanted it as the beginner default. The teacher said never as a main mode, because it builds the stop-and-fix habit. | Only for introducing new notes, never in scored runs. |
 | Note names | UX: letters inside noteheads for 3 levels. Teacher: never. | Never *before* you play. Shown briefly *after* a hit while a note is new. Paid hint only for very new notes. |
 | Scrolling vs a still page | The game designer wanted scrolling for feel. The teacher wanted still lines like paper. | Scrolling only in Chapters 0–3, then page mode, then Paper Mode. |
-| Proportional spacing | The game designer wanted it early. The teacher and the learning scientist were against it. | Real engraved spacing from day 1, so rhythm is read from the symbols. |
+| Proportional spacing | The game designer wanted it early. The teacher and the learning scientist were against it. | First built with engraved spacing. **Changed after play-testing:** a scrolling staff with engraved spacing speeds up and slows down (whole notes moved at ~60% speed) and notes reached the line up to 65 ms off the beat. Scrolling now uses equal width per beat; rhythm is still read from the note shapes. A non-scrolling page view with engraved spacing is planned for the "real songs" phase. |
 | Juice, grades, combo | The game designer wanted plenty. UX wanted almost none. | Juice only after the hit, colour-blind safe, with a reduced-motion option. Grades kept for generated runs. Combo rewards *keeping the beat*, not perfection. |
 | Streaks | The learning scientist said streaks help. The progression designer said they cause guilt. | A practice calendar without a streak penalty. |
 | Hearing the correct note after a miss | | Yes, quietly and only *after* the window. Off in exams. |

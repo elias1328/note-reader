@@ -118,14 +118,27 @@ export async function loadSet(ctx, name) {
   }
   return { name, samples, gain: peak > 0 ? Math.min(4, 0.8 / peak) : 1 };
 }
+/** Cut silence at the start (it would delay every note) and limit the length, with short fades so nothing clicks. */
+export function onsetIndex(channels, sampleRate) {
+  let peak = 0;
+  for (const d of channels) for (let i = 0; i < Math.min(d.length, sampleRate); i++) peak = Math.max(peak, Math.abs(d[i]));
+  if (!peak) return 0;
+  let first = channels[0].length;
+  for (const d of channels) for (let i = 0; i < first; i++) if (Math.abs(d[i]) > peak * 0.01) { first = i; break; }
+  return Math.max(0, first - Math.round(0.001 * sampleRate));   // keep 1 ms before the attack
+}
 function trim(ctx, buf) {
-  const len = Math.min(buf.length, Math.round(MAX_SECONDS * buf.sampleRate));
-  if (len === buf.length) return buf;
-  const out = ctx.createBuffer(buf.numberOfChannels, len, buf.sampleRate), fade = Math.round(0.3 * buf.sampleRate);
-  for (let c = 0; c < buf.numberOfChannels; c++) {
-    const src = buf.getChannelData(c), dst = out.getChannelData(c);
-    dst.set(src.subarray(0, len));
-    for (let i = 0; i < fade; i++) dst[len - fade + i] *= 1 - i / fade;   // fade out: no click at the cut
-  }
+  const chans = [...Array(buf.numberOfChannels).keys()].map(c => buf.getChannelData(c));
+  const start = onsetIndex(chans, buf.sampleRate);
+  const len = Math.min(buf.length - start, Math.round(MAX_SECONDS * buf.sampleRate));
+  if (start === 0 && len === buf.length) return buf;
+  const out = ctx.createBuffer(buf.numberOfChannels, len, buf.sampleRate);
+  const fadeIn = Math.min(len, Math.round(0.001 * buf.sampleRate)), fadeOut = Math.min(len, Math.round(0.3 * buf.sampleRate));
+  chans.forEach((src, c) => {
+    const dst = out.getChannelData(c);
+    dst.set(src.subarray(start, start + len));
+    if (start > 0) for (let i = 0; i < fadeIn; i++) dst[i] *= i / fadeIn;   // fade in from the cut
+    if (len < buf.length - start) for (let i = 0; i < fadeOut; i++) dst[len - fadeOut + i] *= 1 - i / fadeOut;   // fade out: no click
+  });
   return out;
 }

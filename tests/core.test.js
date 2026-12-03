@@ -221,3 +221,20 @@ test('index.html refreshes every module (so updates never half-load)', async () 
   const actual = readdirSync(new URL('../src/', import.meta.url)).filter(f => f.endsWith('.js')).map(f => f.slice(0, -3)).sort();
   assert.deepEqual(listed, actual);
 });
+
+test('sample start silence is cut (it delays every note), keeping 1 ms before the attack', async () => {
+  const { onsetIndex } = await import('../src/samples.js');
+  const sr = 48000, d = new Float32Array(sr);
+  for (let i = 480; i < d.length; i++) d[i] = 0.5 * Math.sin(i / 10);   // 10 ms of silence, then sound
+  const i = onsetIndex([d], sr);
+  assert.ok(i >= 480 - 48 - 5 && i <= 480, `onset ${i}`);
+  assert.equal(onsetIndex([new Float32Array(100)], sr), 0);
+});
+
+test('output soft clipper: no change at normal levels, smooth and bounded when loud', async () => {
+  const { softClipCurve } = await import('../src/audio.js');
+  const c = softClipCurve(), n = c.length, at = x => c[Math.round(((x + 2) / 4) * (n - 1))];
+  for (const x of [0, 0.1, -0.3, 0.55]) assert.ok(Math.abs(at(x) - x) < 0.002, `level ${x}`);
+  assert.ok(at(2) < 1 && at(2) > 0.95 && at(1) < 1 && at(1) > at(0.8));
+  for (let i = 1; i < n; i++) assert.ok(c[i] >= c[i - 1]);
+});

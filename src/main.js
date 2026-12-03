@@ -288,6 +288,7 @@ async function settings() {
         <button id="test" class="secondary">Test sound</button>
         <label>Volume <input type="range" id="vol" min="0" max="1" step="0.05" value="${S.volume ?? 0.8}"></label>
       </div>
+      <div class="note" id="delay">Measuring the sound delay…</div>
       <h3>Your own samples</h3>
       <p class="small">Choose a folder with one audio file per note (wav, ogg, mp3, flac). The game works out each file's note from its name or by listening to it, and stores the samples <b>in this browser only</b>. They are never uploaded.
       FL Studio's pianos work directly, for example <code>C:\\Program Files\\Image-Line\\FL Studio 2025\\Data\\Patches\\Packs\\Instruments\\Keyboard\\Close Grand</code> (or <code>Stage Grand</code>).</p>
@@ -313,6 +314,17 @@ async function settings() {
   $('synth').onchange = e => { S.synthForMidi = e.target.checked; store.save(); };
   $('inst').onchange = async e => { S.instrument = e.target.value; store.save(); $('imp').textContent = 'Loading…'; await applyInstrument(); $('imp').textContent = `Instrument: ${app.audio.instrumentName}`; testSound(); };
   $('test').onclick = testSound;
+  // sound delay: what the browser reports for this computer's audio output
+  app.audio.ensure();
+  setTimeout(() => {
+    const el = $('delay'); if (!el) return;
+    const ms = app.audio.latencyMs();
+    el.innerHTML = `<b>Sound delay from the computer: about ${ms} ms</b>${ms > 80 ? ' (high: probably Bluetooth headphones or speakers)' : ms > 35 ? ' (you can feel this)' : ' (good)'}. Your score is not affected: timing is judged from the moment you press the key.<br>
+      To hear your notes sooner:<br>
+      · <b>Best:</b> if your keyboard has its own speakers or a headphone socket, use its own sound and untick “Play sound from the computer” above. That has no delay at all.<br>
+      · Use <b>wired</b> headphones or speakers. Bluetooth adds 100–300 ms.<br>
+      · Windows: Settings → System → Sound → your output device → turn <b>Audio enhancements</b> off.`;
+  }, 400);
   $('vol').oninput = e => { S.volume = Number(e.target.value); app.audio.setVolume(S.volume); store.save(); };
   const doImport = async files => {
     if (!files?.length) return;

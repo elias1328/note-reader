@@ -3,17 +3,28 @@
 // and a limiter on the output prevents clipping when many notes ring together.
 import { makeVoice, INSTRUMENTS } from './instruments.js';
 
+/** Curve over input -1..1 standing for signal -2..2 (see pre gain 0.5): linear below 0.6, then a smooth knee to 1. */
+export function softClipCurve(n = 4097) {
+  const c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 4 - 2, a = Math.abs(x);
+    c[i] = Math.sign(x) * (a < 0.6 ? a : 0.6 + 0.4 * Math.tanh((a - 0.6) / 0.4));
+  }
+  return c;
+}
+
 export class Audio {
   constructor() { this.ctx = null; this.instrument = 'soft-piano'; this.sampleSet = null; this.voices = new Map(); this.pedal = false; this.volume = 0.8; }
 
   ensure() {
     if (!this.ctx) {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-      const limiter = this.ctx.createDynamicsCompressor();
-      limiter.threshold.value = -8; limiter.knee.value = 6; limiter.ratio.value = 12;
-      limiter.attack.value = 0.002; limiter.release.value = 0.15;
+      // Soft clipper instead of a compressor: a compressor looks ahead (adds ~6 ms of delay), this adds none.
+      // Quiet and normal levels pass unchanged; only loud chords are rounded off smoothly.
       this.master = this.ctx.createGain(); this.master.gain.value = this.volume;
-      this.master.connect(limiter); limiter.connect(this.ctx.destination);
+      const pre = this.ctx.createGain(), clip = this.ctx.createWaveShaper();
+      pre.gain.value = 0.5; clip.curve = softClipCurve(); clip.oversample = 'none';
+      this.master.connect(pre); pre.connect(clip); clip.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
     return this.ctx;
@@ -29,6 +40,8 @@ export class Audio {
     if (ts && ts.performanceTime) return ts.contextTime + (perfMs - ts.performanceTime) / 1000;
     return this.ctx.currentTime + (perfMs - performance.now()) / 1000 - (this.ctx.outputLatency || 0);
   }
+  /** Delay between a key press and the sound, as far as the browser can tell (ms). */
+  latencyMs() { const c = this.ctx; return c ? Math.round(((c.baseLatency || 0) + (c.outputLatency || 0)) * 1000) : null; }
   /** A bus is a volume node for one run, so all of its scheduled sounds can be stopped at once. */
   newBus() { const g = this.ctx.createGain(); g.connect(this.master); return g; }
   stopBus(bus) {

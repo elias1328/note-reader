@@ -1,0 +1,161 @@
+// One scored Sight-Reading Run: count-in, scrolling staff, judging, Nerve, streak, then results.
+import { generate, toTimedNotes } from './generator.js';
+import { tempoFor, WINDOWS } from './chapters.js';
+import { Judge } from './judge.js';
+import { Scorer, summarize, isGatePass } from './score.js';
+import { StaffView } from './render.js';
+import { itemKey, noteName } from './music.js';
+
+const COUNT_IN_BEATS = 8;   // 2 bars (GAME_PLAN.md 4: two bars of count-in in the first chapters)
+
+export function startRun({ root, ch, mode, app, onEnd }) {
+  const { store, audio, input } = app;
+  const st = store.chapter(ch.id), settings = store.state.settings;
+  const step = mode === 'testout' ? ch.tempos.length - 1 : st.step;
+  const bpm = mode === 'testout' ? ch.tempos.at(-1) : tempoFor(ch, step, mode);
+  const weights = ch.items ? Object.fromEntries(ch.items.map((it, i) => [i, store.weakness(itemKey(it.midi, it.clef))])) : null;
+  const ex = generate(ch, { seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, bpm, weights });
+  const notes = toTimedNotes(ex);
+  const beatMs = 60000 / bpm;
+  const canFail = mode === 'push' || mode === 'testout';
+  const judge = new Judge(notes, { windows: WINDOWS, anyKey: !!ch.rhythmOnly });
+  const scorer = new Scorer(notes.length, { canFail });
+  const evIndex = notes.map(n => ex.events.indexOf(n.event));
+  const fx = new Array(ex.events.length).fill(null);
+  const goldBars = new Set(), checkedBars = new Set();
+  const runConf = {}, runTrouble = {};
+  const modeLabel = { comfortable: 'Comfortable', stretch: 'Stretch', push: 'Push me', testout: 'Test-out' }[mode];
+
+  root.innerHTML = `
+    <div class="game" id="game">
+      <div class="hud">
+        <span>${ch.id}. ${ch.name}</span>
+        <span>${bpm} BPM · ${modeLabel}${canFail ? ' · can fail' : ''}</span>
+        <span class="acc" id="acc">&nbsp;</span>
+      </div>
+      <div class="nerve ${canFail ? '' : 'info'}" title="Nerve"><div id="nerve"></div></div>
+      <div class="stage"><canvas id="cv"></canvas><div class="count" id="count"></div><div class="streak" id="streak"></div></div>
+      <div class="progress"><div id="prog"></div></div>
+      <div class="hint">Esc = stop · ${ch.rhythmOnly ? 'any key counts: play on the beat, hold long notes, stay silent on rests' : 'read the note, play it on the beat, keep going after mistakes'}</div>
+    </div>`;
+  const $ = id => root.querySelector('#' + id);
+  const view = new StaffView($('cv'), ch.staff);
+  view.layout(ex);
+  const onResize = () => view.resize();
+  window.addEventListener('resize', onResize);
+
+  const ctx = audio.ensure();
+  const bus = audio.newBus();
+  const lat = Number(settings.latencyMs) || 0;
+  const T0 = performance.now() + 700 + COUNT_IN_BEATS * beatMs;   // time of beat 0 (heard)
+  const lastBeat = ex.totalBeats;
+  for (let b = -COUNT_IN_BEATS; b < lastBeat; b++) audio.click(T0 + b * beatMs, ((b % 4) + 4) % 4 === 0, bus);
+
+  const sounding = new Map();
+  let pedal = false, ended = false, raf = 0;
+  if (window.__noteReaderDebug) window.__noteReaderDebug.run = { notes, T0, beatMs, ex };   // for automated play-tests only
+
+  function noteFor(i) { return notes[i]; }
+  function record(i, ok, played) {
+    const n = noteFor(i);
+    if (ch.rhythmOnly) return;
+    const key = itemKey(n.midi, n.clef);
+    store.recordNote(key, ok, null, played != null ? noteName(played) : null, noteName(n.midi));
+    if (!ok) {
+      runTrouble[key] = (runTrouble[key] || 0) + 1;
+      if (played != null) { const c = `${noteName(n.midi)}>${noteName(played)}`; runConf[c] = (runConf[c] || 0) + 1; }
+    }
+  }
+  function ghost(i) {   // quiet correct pitch shortly after the window closes (feedback, never a prompt)
+    const n = noteFor(i);
+    if (ch.rhythmOnly || mode === 'testout') return;
+    const when = T0 + n.t + WINDOWS.good + 300;
+    audio.note(n.midi, { velocity: 40, gain: 0.5, bus, when: Math.max(ctx.currentTime, audio.perfToCtx(when)), dur: 0.8 });
+  }
+  function handle(ev, now) {
+    if (!ev) return;
+    scorer.apply(ev);
+    const i = ev.index;
+    if (ev.kind === 'hit') {
+      const n = noteFor(i), key = ch.rhythmOnly ? null : itemKey(n.midi, n.clef);
+      fx[evIndex[i]] = { state: 'hit', timing: ev.timing, delta: ev.delta, at: now, name: key && mode !== 'testout' && store.showNameAfterHit(key) };
+      record(i, true);
+    } else if (ev.kind === 'wrong') {
+      fx[evIndex[i]] = { state: 'wrong', played: ev.played, at: now }; record(i, false, ev.played); ghost(i);
+    } else if (ev.kind === 'miss') {
+      fx[evIndex[i]] = { state: 'miss', at: now }; record(i, false, null); ghost(i);
+    } else if (ev.kind === 'short') {
+      if (fx[evIndex[i]]) fx[evIndex[i]].short = true;
+    }
+  }
+
+  const off = input.on(e => {
+    if (ended) return;
+    const now = performance.now();
+    if (e.type === 'pedal') { pedal = e.down; return; }
+    const rel = e.t - lat - T0;
+    if (e.type === 'on') {
+      if (e.source === 'computer' || settings.synthForMidi) sounding.set(e.midi, audio.note(e.midi, { velocity: e.velocity, bus }));
+      handle(judge.noteOn(e.midi, rel), now);
+    } else if (e.type === 'off') {
+      sounding.get(e.midi)?.(); sounding.delete(e.midi);
+      if (pedal) judge.pedalHolds(e.midi); else handle(judge.noteOff(e.midi, rel), now);
+    }
+  });
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); finish(true); } };
+  window.addEventListener('keydown', onKey);
+
+  function checkBars() {
+    for (let b = 0; b < ex.bars; b++) {
+      if (checkedBars.has(b)) continue;
+      const idx = notes.map((n, i) => i).filter(i => notes[i].bar === b);
+      if (!idx.every(i => judge.results[i])) continue;
+      checkedBars.add(b);
+      const rs = idx.map(i => judge.results[i]);
+      if (rs.length && rs.every(r => r.kind === 'hit' && r.timing !== 'good')) scorer.cleanBar();
+      if (rs.length && rs.every(r => r.kind === 'hit' && r.timing === 'perfect')) goldBars.add(b);
+    }
+  }
+
+  function loop() {
+    if (ended) return;
+    const now = performance.now();
+    const rel = now - T0, beat = rel / beatMs;
+    for (const m of judge.update(rel - lat)) handle(m, now);
+    checkBars();
+    view.frame(beat, fx, goldBars, now);
+    // HUD
+    const count = $('count');
+    if (beat < 0) { const b = Math.floor(beat + COUNT_IN_BEATS); count.textContent = beat > -4 ? String((b % 4) + 1) : (b % 4 === 0 ? 'Get ready' : '·'); }
+    else count.textContent = '';
+    $('nerve').style.width = scorer.nerve + '%';
+    $('nerve').className = scorer.nerve < 30 ? 'low' : '';
+    const judged = judge.results.filter(Boolean).length;
+    if (judged) $('acc').textContent = Math.round(summarize(judge.results.filter(Boolean)).accuracy) + '%';
+    $('streak').textContent = scorer.streak >= 4 ? `${scorer.streak} streak${scorer.multiplier > 1 ? ' ×' + scorer.multiplier : ''}` : '';
+    $('game').classList.toggle('glow', scorer.streak >= 16);
+    $('prog').style.width = Math.max(0, Math.min(100, (beat / lastBeat) * 100)) + '%';
+    if (scorer.failed) return finish(false, true);
+    if (judge.done && rel > lastBeat * beatMs + 400) return finish(false);
+    raf = requestAnimationFrame(loop);
+  }
+  raf = requestAnimationFrame(loop);
+
+  function finish(aborted, failed = false) {
+    if (ended) return;
+    ended = true;
+    cancelAnimationFrame(raf); off(); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize);
+    sounding.forEach(stop => stop()); audio.stopBus(bus);
+    if (aborted) { store.save(); return onEnd({ aborted: true }); }
+    const done = judge.results.map(r => r ?? { kind: 'miss' });
+    const summary = summarize(done);
+    const gatePass = !failed && isGatePass(summary);
+    const reachedBar = failed ? (notes[Math.max(0, judge.first - 1)]?.bar ?? 0) + 1 : ex.bars;
+    const chState = store.chapter(ch.id);
+    if (failed) chState.furthest = Math.max(chState.furthest || 0, reachedBar);
+    const msgs = store.applyRun(ch.id, { mode, summary, gatePass, bpm, failed });
+    const trouble = Object.entries(runTrouble).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
+    const confusions = Object.entries(runConf).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    onEnd({ summary, scorer, msgs, failed, gatePass, bpm, mode, reachedBar, bars: ex.bars, furthest: chState.furthest, trouble, confusions, seed: ex.seed });
+  }
+}

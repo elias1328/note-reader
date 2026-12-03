@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Note Detector Test</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; background:#111; color:#eee; margin:0; padding:20px; text-align:center; }
+  button { font-size:20px; padding:14px 28px; border-radius:12px; border:0; background:#4c8bf5; color:#fff; }
+  #note { font-size:96px; font-weight:700; margin:10px 0 0; min-height:110px; }
+  #cents { color:#9a9; height:24px; }
+  canvas { background:#fdfbf4; border-radius:12px; max-width:100%; margin-top:12px; }
+  #log { margin-top:14px; font-size:18px; color:#aaa; word-spacing:6px; min-height:24px; }
+  #lvl { height:6px; background:#4c8bf5; width:0; margin:12px auto 0; max-width:300px; border-radius:3px; }
+  small { color:#777; display:block; margin-top:16px; }
+</style>
+</head>
+<body>
+  <button id="midi">Connect MIDI keyboard</button> <button id="go">Start microphone</button>
+  <div id="status" style="color:#9a9;margin-top:8px;min-height:20px"></div>
+  <div id="note">–</div>
+  <div id="cents"></div>
+  <div id="lvl"></div>
+  <canvas id="staff" width="360" height="300"></canvas>
+  <div id="log"></div>
+  <small>Microphone: play single notes. MIDI keyboard: chords work too (Chrome/Edge/Firefox, not Safari).</small>
+<script>
+// Monophonic real-time pitch detector (YIN algorithm) + note tracker.
+// Works in the browser (window.Pitch) and in Node (module.exports).
+(function (root) {
+  const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+  function midiToName(m) { return NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1); }
+  function freqToMidiFloat(f) { return 69 + 12 * Math.log2(f / 440); }
+
+  // YIN pitch estimate for one frame. Returns {freq, conf} or null (no clear pitch).
+  function yin(buf, sr, opts = {}) {
+    const thresh = opts.threshold ?? 0.15;
+    const minF = opts.minFreq ?? 55, maxF = opts.maxFreq ?? 2200;
+    const W = buf.length >> 1;
+    const maxTau = Math.min(W - 2, Math.floor(sr / minF));
+    const minTau = Math.max(2, Math.floor(sr / maxF));
+    const d = new Float32Array(maxTau + 2);
+    for (let tau = 1; tau <= maxTau + 1; tau++) {
+      let s = 0;
+      for (let i = 0; i < W; i++) { const x = buf[i] - buf[i + tau]; s += x * x; }
+      d[tau] = s;
+    }
+    d[0] = 1;
+    let run = 0;
+    for (let tau = 1; tau <= maxTau + 1; tau++) { run += d[tau]; d[tau] = run ? d[tau] * tau / run : 1; }
+    let tau = -1;
+    for (let t = minTau; t <= maxTau; t++) {
+      if (d[t] < thresh) { while (t + 1 <= maxTau && d[t + 1] < d[t]) t++; tau = t; break; }
+    }
+    if (tau < 0) return null;
+    const a = d[tau - 1], b = d[tau], c = d[tau + 1];
+    const den = a - 2 * b + c;
+    const shift = den ? 0.5 * (a - c) / den : 0;
+    return { freq: sr / (tau + shift), conf: 1 - b };
+  }
+
+  function rms(buf) { let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i]; return Math.sqrt(s / buf.length); }
+
+  // Turns per-frame estimates into stable note events.
+  // A note "fires" once the same pitch is seen in `confirm` consecutive frames.
+  // A re-strike of the same note is detected via a jump in loudness.
+  class NoteTracker {
+    constructor(opts = {}) {
+      this.confirm = opts.confirm ?? 2;
+      this.gate = opts.gate ?? 0.01;      // minimum RMS to count as sound
+      this.hop = opts.hop ?? 512;         // samples between calls
+      this.cand = null; this.count = 0; this.current = null;
+      this.prevHop = 0; this.armed = false; this.wait = 0; this.silent = 0;
+    }
+    // returns {midi, name, cents, mf} when a new note starts, else null
+    push(buf, sr) {
+      const n = buf.length;
+      // onset = loudness of the newest hop jumps vs the previous hop (a key/string was struck)
+      const recent = rms(buf.subarray(n - this.hop));
+      const onset = recent > this.gate && recent > this.prevHop * 1.6;
+      this.prevHop = recent;
+      if (onset) {
+        this.armed = true;                                   // allow the same note to fire again
+        this.wait = Math.ceil(n * 0.5 / this.hop);           // let the new note fill the window
+        this.cand = null; this.count = 0;
+      }
+      if (rms(buf) < this.gate) {
+        if (++this.silent > 3) { this.current = null; this.armed = false; }
+        this.cand = null; this.count = 0; return null;
+      }
+      this.silent = 0;
+      if (this.wait > 0) { this.wait--; return null; }
+      const p = yin(buf, sr);
+      if (!p) { this.cand = null; this.count = 0; return null; }
+      const mf = freqToMidiFloat(p.freq), midi = Math.round(mf);
+      if (midi === this.cand) this.count++; else { this.cand = midi; this.count = 1; }
+      if (this.count >= this.confirm && (midi !== this.current || this.armed)) {
+        this.current = midi; this.armed = false;
+        return { midi, mf, name: midiToName(midi), cents: Math.round((mf - midi) * 100), freq: p.freq };
+      }
+      return null;
+    }
+    // what is sounding right now (for display)
+    get sounding() { return this.current; }
+  }
+
+  const api = { yin, rms, NoteTracker, midiToName, freqToMidiFloat, NOTE_NAMES };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Pitch = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+const cv = document.getElementById('staff'), g = cv.getContext('2d');
+const SP = 12, TOP = 60, GAP = 4 * SP + 60;           // line spacing, treble top line y, distance between staves
+const LET = [0,0,1,1,2,3,3,4,4,5,5,6];                 // pitch class -> letter index C..B
+const dia = m => (Math.floor(m / 12) - 1) * 7 + LET[m % 12];
+const E4 = dia(64), G2 = dia(43);
+function drawStaff(midi) {
+  g.clearRect(0, 0, cv.width, cv.height); g.strokeStyle = '#222'; g.fillStyle = '#222'; g.lineWidth = 1.2;
+  const tb = TOP + 4 * SP, bb = TOP + GAP + 4 * SP;    // bottom lines of treble / bass
+  for (const base of [tb, bb]) for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(30, base - i * SP); g.lineTo(cv.width - 20, base - i * SP); g.stroke(); }
+  g.font = '56px serif'; g.fillText('𝄞', 32, tb + 8); g.font = '44px serif'; g.fillText('𝄢', 34, bb - 14);
+  const notes = (midi == null ? [] : [].concat(midi)).slice().sort((a, b) => a - b);
+  let prev = null, shifted = false;
+  for (const m of notes) {
+    const treble = m >= 60, d = dia(m);
+    const y = treble ? tb - (d - E4) * SP / 2 : bb - (d - G2) * SP / 2;
+    shifted = prev && prev.treble === treble && d - prev.d === 1 && !shifted;  // seconds sit side by side
+    const x = 200 + (shifted ? 17 : 0);
+    const base = treble ? tb : bb, top = base - 4 * SP;
+    for (let ly = base + SP; ly <= y + 0.1; ly += SP) line(x, ly);   // ledger lines below
+    for (let ly = top - SP; ly >= y - 0.1; ly -= SP) line(x, ly);    // ledger lines above
+    g.beginPath(); g.ellipse(x, y, 8, 6, -0.35, 0, 2 * Math.PI); g.fill();
+    if ([1,3,6,8,10].includes(m % 12)) { g.font = '22px serif'; g.fillText('♯', x - 26, y + 7); }
+    prev = { treble, d };
+  }
+}
+function line(x, y) { g.beginPath(); g.moveTo(x - 14, y); g.lineTo(x + 14, y); g.stroke(); }
+drawStaff(null);
+
+document.getElementById('go').onclick = async () => {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  // Turn off voice processing: it is made for speech and damages musical notes.
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  const src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser();
+  an.fftSize = 2048; src.connect(an);
+  const buf = new Float32Array(an.fftSize);
+  const tr = new Pitch.NoteTracker({ hop: Math.round(ctx.sampleRate / 60), gate: 0.006 });
+  const log = [];
+  document.getElementById('go').style.display = 'none'; document.getElementById('midi').style.display = 'none';
+  (function tick() {
+    an.getFloatTimeDomainData(buf);
+    document.getElementById('lvl').style.width = Math.min(300, Pitch.rms(buf) * 3000) + 'px';
+    const e = tr.push(buf, ctx.sampleRate);
+    if (e) {
+      document.getElementById('note').textContent = e.name;
+      document.getElementById('cents').textContent = (e.cents >= 0 ? '+' : '') + e.cents + ' cents';
+      drawStaff(e.midi);
+      log.unshift(e.name); log.length = Math.min(log.length, 12);
+      document.getElementById('log').textContent = log.join(' ');
+    }
+    requestAnimationFrame(tick);
+  })();
+};
+
+// ---- MIDI keyboard input: exact notes, chords, ~no delay ----
+document.getElementById('midi').onclick = async () => {
+  const st = document.getElementById('status');
+  if (!navigator.requestMIDIAccess) { st.textContent = 'This browser has no Web MIDI (Safari/iPhone/iPad). Use Chrome or Edge on a computer.'; return; }
+  let access;
+  try { access = await navigator.requestMIDIAccess(); } catch (e) { st.textContent = 'MIDI access was blocked: ' + e.message; return; }
+  const held = new Set(), log = [];
+  const show = () => {
+    const names = [...held].sort((a, b) => a - b).map(Pitch.midiToName);
+    document.getElementById('note').textContent = names.join(' ') || '–';
+    document.getElementById('note').style.fontSize = names.length > 2 ? '48px' : '96px';
+    drawStaff([...held]);
+  };
+  const onMsg = ev => {
+    const [cmd, note, vel] = ev.data, type = cmd & 0xf0;
+    if (type === 0x90 && vel > 0) {
+      held.add(note);
+      log.unshift(Pitch.midiToName(note)); log.length = Math.min(log.length, 12);
+      document.getElementById('log').textContent = log.join(' ');
+      document.getElementById('cents').textContent = 'velocity ' + vel;
+      show();
+    } else if (type === 0x80 || (type === 0x90 && vel === 0)) { held.delete(note); show(); }
+  };
+  const hook = () => {
+    const ins = [...access.inputs.values()];
+    ins.forEach(i => i.onmidimessage = onMsg);
+    st.textContent = ins.length ? 'Connected: ' + ins.map(i => i.name).join(', ') + ' – play something!' : 'No MIDI keyboard found. Plug it in (USB) – it will connect automatically.';
+  };
+  access.onstatechange = hook; hook();
+  document.getElementById('go').style.display = 'none'; document.getElementById('midi').style.display = 'none';
+};
+</script>
+</body>
+</html>

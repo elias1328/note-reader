@@ -1,0 +1,117 @@
+// Progress + per-note statistics, saved in the browser (localStorage).
+// Storage is injectable so the logic can be tested in Node.
+import { CHAPTERS } from './chapters.js';
+
+const KEY = 'noteReader.v1';
+const RECENT = 20;          // how many recent attempts per note are kept
+
+export function emptyState() {
+  return {
+    settings: { input: null, synthForMidi: true, latencyMs: 0, onboarded: false },
+    chapters: Object.fromEntries(CHAPTERS.map(c => [c.id, { step: 0, topPasses: 0, done: false, lowRuns: 0, best: null }])),
+    notes: {},              // itemKey -> {seen, recent:[0/1], rts:[ms], last: dayNumber}
+    confusions: {},         // "written>played" -> count
+    history: [],            // [{date, chapter, mode, bpm, accuracy, grade, passed}]
+  };
+}
+
+export class Store {
+  constructor(storage = globalThis.localStorage) {
+    this.storage = storage;
+    this.state = emptyState();
+    try {
+      const raw = storage?.getItem(KEY);
+      if (raw) this.state = merge(emptyState(), JSON.parse(raw));
+    } catch { /* corrupt data: start fresh */ }
+  }
+  save() { try { this.storage?.setItem(KEY, JSON.stringify(this.state)); } catch { /* storage full or blocked */ } }
+  export() { return JSON.stringify(this.state, null, 1); }
+  import(json) { this.state = merge(emptyState(), JSON.parse(json)); this.save(); }
+  reset() { this.state = emptyState(); this.save(); }
+
+  // ---- notes ----
+  note(key) { return (this.state.notes[key] ??= { seen: 0, recent: [], rts: [], last: 0 }); }
+  /** correct: boolean; rt: response time in ms (drills only) or null */
+  recordNote(key, correct, rt = null, playedName = null, writtenName = null) {
+    const n = this.note(key);
+    n.seen++; n.last = today();
+    n.recent.push(correct ? 1 : 0); if (n.recent.length > RECENT) n.recent.shift();
+    if (rt != null && correct) { n.rts.push(Math.round(rt)); if (n.rts.length > RECENT) n.rts.shift(); }
+    if (!correct && playedName && writtenName) {
+      const c = `${writtenName}>${playedName}`;
+      this.state.confusions[c] = (this.state.confusions[c] || 0) + 1;
+    }
+  }
+  accuracy(key) { const r = this.note(key).recent; return r.length ? r.reduce((a, b) => a + b, 0) / r.length : null; }
+  medianRt(key) { const r = [...this.note(key).rts].sort((a, b) => a - b); return r.length ? r[r.length >> 1] : null; }
+  /** 'new' | 'learning' | 'fluent' (GAME_PLAN.md section 6: >=95% correct, median <=0.8 s) */
+  mastery(key) {
+    const n = this.note(key), acc = this.accuracy(key), rt = this.medianRt(key);
+    if (n.seen < 10 || acc == null) return 'new';
+    if (acc >= 0.95 && rt != null && rt <= 800) return 'fluent';
+    return 'learning';
+  }
+  /** Extra weight for picking a note: weak or slow notes come up more often. */
+  weakness(key) {
+    const acc = this.accuracy(key), rt = this.medianRt(key);
+    if (acc == null) return 1;
+    return 3 * (1 - acc) + (rt ? Math.min(2, rt / 1000) : 0.5);
+  }
+  /** While a note is still new, its name is shown briefly after a hit. */
+  showNameAfterHit(key) { return this.note(key).seen < 20; }
+  topConfusions(limit = 3) {
+    return Object.entries(this.state.confusions).sort((a, b) => b[1] - a[1]).slice(0, limit);
+  }
+
+  // ---- chapters ----
+  chapter(id) { return this.state.chapters[id]; }
+  unlocked(id) { return id === 0 || this.chapter(id - 1)?.done || this.chapter(id)?.done; }
+
+  /**
+   * Apply a finished run to chapter progress. Returns a list of messages for the results screen.
+   * Rules (GAME_PLAN.md 6, simplified for Phase 1):
+   * - grade A or better at the current tempo step (not "comfortable") moves you up a step
+   * - at the top step, 3 gate passes in a row (>=95% pitch, >=90% on time) complete the chapter
+   * - a test-out run that is a gate pass completes the chapter at once
+   * - 2 runs in a row below 75% move you back one tempo step
+   */
+  applyRun(chId, { mode, summary, gatePass, bpm, failed }) {
+    const ch = CHAPTERS[chId], st = this.chapter(chId), msgs = [];
+    const top = ch.tempos.length - 1;
+    const passed = !failed && summary.accuracy >= 92;
+    this.state.history.push({ date: new Date().toISOString(), chapter: chId, mode, bpm, accuracy: Math.round(summary.accuracy * 10) / 10, grade: summary.grade, passed });
+    if (!st.best || summary.accuracy > st.best) st.best = Math.round(summary.accuracy * 10) / 10;
+
+    if (mode === 'testout') {
+      if (gatePass && !failed && !st.done) { st.done = true; st.step = top; msgs.push(`Test-out passed! ${ch.name} is complete.`); }
+      else if (!st.done) msgs.push('Test-out not passed. Needed: 95% correct notes and 90% on time.');
+      this.save(); return msgs;
+    }
+    if (summary.accuracy < 75 && !failed) {
+      st.lowRuns++;
+      if (st.lowRuns >= 2 && st.step > 0) { st.step--; st.lowRuns = 0; msgs.push(`Two tough runs in a row: tempo lowered to ${ch.tempos[st.step]} BPM. Slow and clean builds speed fastest.`); }
+    } else st.lowRuns = 0;
+
+    if (mode !== 'comfortable' && passed) {
+      if (st.step < top) { st.step++; msgs.push(`Tempo step up! Next runs: ${ch.tempos[st.step]} BPM.`); }
+      else if (!st.done) {
+        if (gatePass) {
+          st.topPasses++;
+          if (st.topPasses >= 3) { st.done = true; msgs.push(`Chapter complete! ${CHAPTERS[chId + 1] ? CHAPTERS[chId + 1].name + ' is unlocked.' : ''}`); }
+          else msgs.push(`Gate pass ${st.topPasses}/3 at top tempo.`);
+        } else { st.topPasses = 0; msgs.push('Good run, but the gate needs 95% correct and 90% on time (3 in a row).'); }
+      }
+    } else if (st.step === top && !st.done && mode !== 'comfortable') st.topPasses = 0;
+    this.save();
+    return msgs;
+  }
+}
+
+const today = () => Math.floor(Date.now() / 86400000);
+function merge(base, saved) {
+  for (const k of Object.keys(saved)) {
+    if (base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]) && saved[k] && typeof saved[k] === 'object' && !Array.isArray(saved[k])) base[k] = merge(base[k], saved[k]);
+    else base[k] = saved[k];
+  }
+  return base;
+}

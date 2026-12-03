@@ -1,0 +1,219 @@
+// App shell: screens, navigation and keyboard/MIDI menu control.
+import { CHAPTERS, tempoFor } from './chapters.js';
+import { Store } from './stats.js';
+import { Input } from './input.js';
+import { Audio } from './audio.js';
+import { StaffView, COLORS } from './render.js';
+import { itemKey, fromName } from './music.js';
+import { startRun } from './run.js';
+import { startDrill } from './drill.js';
+import { startOnboarding } from './onboard.js';
+
+const root = document.getElementById('app');
+const app = { store: new Store(), input: new Input(), audio: new Audio(), menu: false, menuSince: 0 };
+const { store, input } = app;
+const S = store.state.settings;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+let screenKeys = null;   // per-screen keyboard shortcuts
+
+// ---------- menu control from the MIDI keyboard: C4 = OK, D4 = next, B3 = previous ----------
+input.on(e => {
+  if (!app.menu || e.type !== 'on' || e.source !== 'midi') return;
+  if (performance.now() - app.menuSince < 1500) return;   // ignore notes still being played when a screen appears
+  const btns = [...root.querySelectorAll('button:not([disabled])')];
+  if (!btns.length) return;
+  let i = btns.indexOf(document.activeElement);
+  if (e.midi === 60) (btns[i] ?? btns[0]).click();
+  else if (e.midi === 62) btns[(i + 1) % btns.length].focus();
+  else if (e.midi === 59) btns[(i - 1 + btns.length) % btns.length].focus();
+});
+window.addEventListener('keydown', e => { if (app.menu && screenKeys && !e.ctrlKey && !e.metaKey && screenKeys[e.key]) { e.preventDefault(); screenKeys[e.key](); } });
+
+function show(html, { menu = true, keys = null } = {}) {
+  app.menu = menu; screenKeys = keys; app.menuSince = performance.now();
+  root.innerHTML = html;
+  const first = root.querySelector('[data-focus]') || root.querySelector('button:not([disabled])');
+  first?.focus({ preventScroll: true });
+}
+const footer = () => `<footer>Keyboard control in menus: <b>C</b> (middle C) = OK · <b>D</b> = next · <b>B</b> = previous · or Tab / Enter</footer>`;
+
+function inputChip() {
+  if (S.input === 'computer') return '<span class="chip">Computer keys (Z/X = octave)</span>';
+  const d = input.devices.map(x => x.name);
+  return d.length ? `<span class="chip ok">${esc(d.join(', '))} connected</span>` : `<span class="chip warn">No MIDI keyboard found</span>`;
+}
+
+// ---------- map ----------
+function map() {
+  const cards = CHAPTERS.map(ch => {
+    const st = store.chapter(ch.id), open = store.unlocked(ch.id);
+    const steps = ch.tempos.map((t, i) => `<span class="${st.done || i < st.step ? 'passed' : i === st.step ? 'current' : ''}">${t}</span>`).join('<i>→</i>');
+    const status = st.done ? '<span class="badge done">Complete</span>' : open ? `<span class="badge">Tempo ${steps}${st.step === ch.tempos.length - 1 ? ` · gate ${st.topPasses}/3` : ''}</span>` : '<span class="badge locked">Locked: finish the chapter before, or test out</span>';
+    const focus = open && !st.done && !CHAPTERS.slice(0, ch.id).some(c => store.unlocked(c.id) && !store.chapter(c.id).done) ? ' data-focus' : '';
+    return `<button class="chapter ${open ? '' : 'locked'}" data-ch="${ch.id}"${focus}><div class="num">${ch.id}</div><div><h3>${ch.name}</h3><p>${ch.goal}</p>${status}</div></button>`;
+  }).join('');
+  show(`<header><h1>Note Reader</h1>${inputChip()}<span class="grow"></span><button class="secondary" id="stats">Stats</button><button class="secondary" id="settings">Settings</button></header>
+    <main class="map"><p class="intro">Phase 1: chapters 0–2. More chapters (bass clef, both hands, keys, real songs) come in the next phases.</p>${cards}</main>${footer()}`);
+  root.querySelectorAll('.chapter').forEach(b => (b.onclick = () => chapter(CHAPTERS[+b.dataset.ch])));
+  root.querySelector('#stats').onclick = stats;
+  root.querySelector('#settings').onclick = settings;
+}
+
+// ---------- chapter ----------
+function chapter(ch, note = '') {
+  const st = store.chapter(ch.id), open = store.unlocked(ch.id);
+  const mk = d => tempoFor(ch, st.step, d);
+  const hist = store.state.history.filter(h => h.chapter === ch.id).slice(-5).reverse()
+    .map(h => `<li>${h.grade} · ${Math.round(h.accuracy)}% · ${h.bpm} BPM · ${h.mode}${h.passed ? ' ✓' : ''}</li>`).join('');
+  show(`<header><button class="secondary" id="back">← Chapters</button><h1>${ch.id}. ${ch.name}</h1><span class="grow"></span>${inputChip()}</header>
+    <main class="chapterpage">
+      ${note ? `<div class="note">${note}</div>` : ''}
+      <p class="goal">${ch.goal}</p>
+      <div class="learn"><b>What to know:</b> ${ch.learn}</div>
+      ${ch.items ? '<div class="stage preview"><canvas id="cv"></canvas></div><p class="legend">Your notes: <span class="k new">grey = new</span> <span class="k learning">black = learning</span> <span class="k fluent">blue = fluent (fast and accurate)</span></p>' : ''}
+      ${open ? `
+      <h2>Sight-reading run <small>fresh music every time · ${ch.bars} bars</small></h2>
+      <div class="row">
+        <button id="comfortable" class="secondary">Comfortable · ${mk('comfortable')} BPM</button>
+        <button id="stretch" data-focus>Stretch · ${mk('stretch')} BPM <small>recommended</small></button>
+        <button id="push" class="secondary">Push me · ${mk('push')} BPM <small>can fail</small></button>
+      </div>
+      <p class="small">Stretch or Push at grade A (92%+) raises your tempo step. At the top step, 3 gate passes in a row (95% correct notes, 90% on time) complete the chapter. Comfortable never levels up.</p>
+      ${ch.items ? `<h2>Learn the notes <small>no clock, one note at a time</small></h2><div class="row"><button id="drill" class="secondary">Note drill · 20 notes</button></div>` : ''}
+      ${st.done ? '' : `<h2>Already know this?</h2><div class="row"><button id="testout" class="secondary">Test out · ${ch.tempos.at(-1)} BPM, can fail</button></div>`}
+      ` : `<p class="warn">Locked. Finish chapter ${ch.id - 1} first, or test out:</p><div class="row"><button id="testout">Test out · ${ch.tempos.at(-1)} BPM</button></div>`}
+      ${hist ? `<h2>Recent runs</h2><ul class="hist">${hist}</ul>` : ''}
+    </main>${footer()}`, { keys: { Escape: map } });
+  root.querySelector('#back').onclick = map;
+  for (const m of ['comfortable', 'stretch', 'push', 'testout']) { const b = root.querySelector('#' + m); if (b) b.onclick = () => run(ch, m); }
+  const d = root.querySelector('#drill'); if (d) d.onclick = () => drill(ch, ch.items, 20, 'Note drill');
+  if (ch.items) {
+    const v = new StaffView(root.querySelector('#cv'), ch.staff);
+    v.still(ch.items.map(it => {
+      const m = store.mastery(itemKey(it.midi, it.clef));
+      return { midi: it.midi, clef: it.clef, color: m === 'fluent' ? COLORS.correct : m === 'learning' ? COLORS.ink : '#B9B5AC' };
+    }));
+  }
+}
+
+// ---------- run / drill ----------
+function run(ch, mode) {
+  if (!ready()) return;
+  show('', { menu: false });
+  startRun({ root, ch, mode, app, onEnd: res => (res.aborted ? chapter(ch) : results(ch, res)) });
+}
+function drill(ch, items, count, title, back = null) {
+  if (!ready()) return;
+  show('', { menu: false });
+  startDrill({ root, ch, items, count, title, app, onEnd: res => (res.aborted ? (back ?? (() => chapter(ch)))() : drillResults(ch, res)) });
+}
+function ready() {
+  if (S.input === 'computer' || input.devices.length) return true;
+  alert('No MIDI keyboard is connected. Plug it in (USB), or choose computer keys in Settings.');
+  return false;
+}
+
+// ---------- results ----------
+function results(ch, r) {
+  const s = r.summary, acc = Math.round(s.accuracy);
+  const md = Math.round(s.medianDelta);
+  const tend = Math.abs(md) < 20 ? 'right on the beat' : `tending ${Math.abs(md)} ms ${md > 0 ? 'late' : 'early'}`;
+  const troubleItems = r.trouble.map(k => { const [clef, name] = k.split(':'); return { clef, midi: fromName(name) }; });
+  const conf = r.confusions.map(([k, n]) => { const [w, p] = k.split('>'); return `<li>You played <b>${p}</b> when <b>${w}</b> was written (${n}×)</li>`; }).join('');
+  const rec = troubleItems.length ? `Flash drill: your ${troubleItems.length} trouble note${troubleItems.length > 1 ? 's' : ''} (1 min)` : r.failed ? 'Try again: new music' : 'Next run: new music';
+  show(`<main class="results ${r.failed ? 'failed' : ''}">
+      <div class="grade g${r.failed ? 'F' : s.grade}">${r.failed ? 'Failed' : s.grade}</div>
+      <p class="big">${r.failed ? `Out of Nerve at bar ${r.reachedBar} of ${r.bars}. Furthest ever: bar ${r.furthest}.` : `${acc}% · ${Math.round(s.pitchPct)}% correct notes, ${tend}.`}</p>
+      <p class="small">${s.hits}/${s.total} notes · on time (±100 ms): ${Math.round(s.onTimePct)}% · best streak ${r.scorer.maxStreak} · score <span id="pts">0</span></p>
+      ${r.msgs.map(m => `<div class="note">${esc(m)}</div>`).join('')}
+      ${troubleItems.length ? '<h2>Trouble notes</h2><div class="stage mini"><canvas id="cv"></canvas></div>' : ch.rhythmOnly ? '' : '<p>No trouble notes this run.</p>'}
+      ${conf ? `<ul class="conf">${conf}</ul>` : ''}
+      <div class="row">
+        <button id="rec" data-focus>${rec} <small>Enter</small></button>
+        <button id="retry" class="secondary">Retry with new music <small>R</small></button>
+        <button id="back" class="secondary">Chapter <small>Esc</small></button>
+      </div>
+    </main>${footer()}`, {
+    keys: { r: () => run(ch, r.mode), R: () => run(ch, r.mode), Escape: () => chapter(ch) },
+  });
+  // score count-up
+  const pts = root.querySelector('#pts'), target = r.scorer.points, t0 = performance.now();
+  const up = () => { const k = Math.min(1, (performance.now() - t0) / 900); pts.textContent = Math.round(target * k * (2 - k)); if (k < 1) requestAnimationFrame(up); };
+  requestAnimationFrame(up);
+  if (troubleItems.length) new StaffView(root.querySelector('#cv'), troubleItems.some(t => t.clef === 'bass') ? 'grand' : ch.staff === 'rhythm' ? 'treble' : ch.staff).still(troubleItems);
+  root.querySelector('#rec').onclick = () => (troubleItems.length ? drill(ch, troubleItems, 12, 'Flash drill: trouble notes') : run(ch, r.mode));
+  root.querySelector('#retry').onclick = () => run(ch, r.mode);
+  root.querySelector('#back').onclick = () => chapter(ch);
+}
+
+function drillResults(ch, r) {
+  const slow = r.slow.map(x => `<li><b>${x.key.split(':')[1]}</b> (${x.key.split(':')[0]}): ${Math.round(x.acc * 100)}% correct${x.med < 9999 ? `, median ${(x.med / 1000).toFixed(1)} s` : ''}</li>`).join('');
+  show(`<main class="results">
+      <div class="grade gS">${r.correct}/${r.total}</div>
+      <p class="big">Correct on the first try${r.medianRt ? ` · median ${(r.medianRt / 1000).toFixed(2)} s per note` : ''}</p>
+      <p class="small">Goal for a fluent note: 95% correct and under 0.8 s.</p>
+      ${slow ? `<h2>Slowest or least accurate</h2><ul class="conf">${slow}</ul>` : ''}
+      <div class="row"><button id="again" data-focus>Drill again</button><button id="run" class="secondary">Sight-reading run</button><button id="back" class="secondary">Chapter</button></div>
+    </main>${footer()}`, { keys: { Escape: () => chapter(ch) } });
+  root.querySelector('#again').onclick = () => drill(ch, ch.items, 20, 'Note drill');
+  root.querySelector('#run').onclick = () => run(ch, 'stretch');
+  root.querySelector('#back').onclick = () => chapter(ch);
+}
+
+// ---------- stats ----------
+function stats() {
+  const rows = CHAPTERS.filter(c => c.items).flatMap(c => c.items).filter((it, i, a) => a.findIndex(x => x.clef === it.clef && x.midi === it.midi) === i).map(it => {
+    const k = itemKey(it.midi, it.clef), n = store.note(k), acc = store.accuracy(k), rt = store.medianRt(k);
+    return `<tr><td>${k.replace(':', ' ')}</td><td class="m-${store.mastery(k)}">${store.mastery(k)}</td><td>${n.seen}</td><td>${acc == null ? '–' : Math.round(acc * 100) + '%'}</td><td>${rt == null ? '–' : (rt / 1000).toFixed(2) + ' s'}</td></tr>`;
+  }).join('');
+  const conf = store.topConfusions(5).map(([k, n]) => { const [w, p] = k.split('>'); return `<li>${p} played for ${w}: ${n}×</li>`; }).join('');
+  const hist = store.state.history.slice(-10).reverse().map(h => `<li>${new Date(h.date).toLocaleDateString()} · ch ${h.chapter} · ${h.grade} ${Math.round(h.accuracy)}% · ${h.bpm} BPM · ${h.mode}</li>`).join('');
+  show(`<header><button class="secondary" id="back">← Chapters</button><h1>Stats</h1></header>
+    <main class="stats">
+      <h2>Notes</h2><p class="small">"Fluent" = 95% correct and a median response under 0.8 s, measured in drills. Accuracy is over the last 20 times you saw the note.</p>
+      <table><tr><th>Note</th><th>Status</th><th>Seen</th><th>Accuracy</th><th>Speed</th></tr>${rows}</table>
+      ${conf ? `<h2>Most common misreads</h2><ul>${conf}</ul>` : ''}
+      ${hist ? `<h2>Recent runs</h2><ul>${hist}</ul>` : ''}
+    </main>${footer()}`, { keys: { Escape: map } });
+  root.querySelector('#back').onclick = map;
+}
+
+// ---------- settings ----------
+function settings() {
+  show(`<header><button class="secondary" id="back">← Chapters</button><h1>Settings</h1></header>
+    <main class="settings">
+      <h2>Input</h2><p>${inputChip()}</p>
+      <div class="row"><button id="midi">Connect MIDI keyboard</button><button id="comp" class="secondary">Use computer keys</button></div>
+      <label><input type="checkbox" id="synth" ${S.synthForMidi ? 'checked' : ''}> Play sound from the computer for MIDI keys (turn off if your keyboard has speakers)</label>
+      <h2>Timing offset</h2>
+      <p class="small">If the game says you are always late (or early) while you feel on the beat, adjust this. Positive = the game expects you later. Full calibration comes in Phase 2.</p>
+      <label>Offset <input type="range" id="lat" min="-80" max="150" step="5" value="${S.latencyMs}"> <span id="latv">${S.latencyMs} ms</span></label>
+      <h2>Progress</h2>
+      <div class="row"><button id="export" class="secondary">Download backup</button><label class="button secondary">Restore backup<input type="file" id="import" accept=".json" hidden></label><button id="tutorial" class="secondary">Replay tutorial</button><button id="reset" class="danger">Reset all progress</button></div>
+    </main>${footer()}`, { keys: { Escape: map } });
+  const $ = id => root.querySelector('#' + id);
+  $('back').onclick = map;
+  $('midi').onclick = async () => { try { app.audio.ensure(); await input.connectMidi(() => settings()); S.input = 'midi'; store.save(); settings(); } catch { alert('MIDI is not available. Use Chrome or Edge, and allow MIDI access.'); } };
+  $('comp').onclick = () => { input.enableComputerKeys(); S.input = 'computer'; store.save(); settings(); };
+  $('synth').onchange = e => { S.synthForMidi = e.target.checked; store.save(); };
+  $('lat').oninput = e => { S.latencyMs = Number(e.target.value); $('latv').textContent = S.latencyMs + ' ms'; store.save(); };
+  $('export').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([store.export()], { type: 'application/json' }));
+    a.download = `note-reader-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+  };
+  $('import').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { store.import(await f.text()); alert('Backup restored.'); map(); } catch { alert('That file is not a valid backup.'); } };
+  $('tutorial').onclick = () => { show('', { menu: false }); startOnboarding({ root, app, onDone: map }); };
+  $('reset').onclick = () => { if (confirm('Delete all progress and statistics? This cannot be undone (unless you downloaded a backup).')) { store.reset(); location.reload(); } };
+}
+
+// ---------- start ----------
+async function boot() {
+  if (S.input === 'computer') input.enableComputerKeys();
+  if (S.input === 'midi' && input.midiSupported) {
+    try { await input.connectMidi(() => { if (app.menu && root.querySelector('.chip')) root.querySelectorAll('.chip').forEach(c => (c.outerHTML = inputChip())); }); } catch { /* permission not granted yet */ }
+  }
+  if (!S.onboarded) { show('', { menu: false }); startOnboarding({ root, app, onDone: map }); }
+  else map();
+}
+boot();

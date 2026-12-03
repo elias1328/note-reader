@@ -1,0 +1,183 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CHAPTERS, WINDOWS } from '../src/chapters.js';
+import { generate, toTimedNotes } from '../src/generator.js';
+import { Judge } from '../src/judge.js';
+import { Scorer, summarize, isGatePass, grade } from '../src/score.js';
+import { Store } from '../src/stats.js';
+import { dia, noteName, fromName, staffPos, stepWhite } from '../src/music.js';
+
+test('music helpers', () => {
+  assert.equal(noteName(60), 'C4');
+  assert.equal(fromName('G4'), 67);
+  assert.equal(staffPos(64, 'treble'), 0);   // E4 = bottom line of treble
+  assert.equal(staffPos(77, 'treble'), 8);   // F5 = top line
+  assert.equal(staffPos(53, 'bass'), 6);     // F3 = the bass-clef "F line" (4th line)
+  assert.equal(staffPos(60, 'treble'), -2);  // middle C: first ledger line below treble
+  assert.equal(staffPos(60, 'bass'), 10);    // middle C: first ledger line above bass
+  assert.equal(stepWhite(64, 1), 65);
+  assert.equal(stepWhite(60, -1), 59);
+});
+
+test('generator: 1000 seeds per chapter obey the rules', () => {
+  for (const ch of CHAPTERS) {
+    const allowed = new Set((ch.items || []).map(i => `${i.clef}:${i.midi}`));
+    for (let seed = 1; seed <= 1000; seed++) {
+      const ex = generate(ch, { seed });
+      // every bar adds up to 4 beats
+      const perBar = new Array(ex.bars).fill(0);
+      ex.events.forEach(e => (perBar[e.bar] += e.dur));
+      assert.ok(perBar.every(b => b === 4), `bar sums ${perBar}`);
+      assert.equal(ex.events[0].rest, false, 'never starts with a rest');
+      const notes = ex.events.filter(e => !e.rest);
+      if (ch.rhythmOnly) continue;
+      notes.forEach(e => assert.ok(allowed.has(`${e.clef}:${e.midi}`), `note ${e.clef}:${e.midi} not allowed`));
+      assert.equal(notes.at(-1).midi, 60, 'ends on middle C');
+      if (ch.id === 1) for (let i = 1; i < notes.length; i++) assert.ok(notes[i].midi !== notes[i - 1].midi || notes[i].clef !== notes[i - 1].clef, 'no immediate repeat');
+      if (ch.id === 2) for (let i = 1; i < notes.length; i++) assert.ok(Math.abs(dia(notes[i].midi) - dia(notes[i - 1].midi)) <= 1, 'steps only');
+    }
+  }
+});
+
+test('generator: same seed gives the same music, different seeds differ', () => {
+  const ch = CHAPTERS[2];
+  assert.deepEqual(generate(ch, { seed: 7 }), generate(ch, { seed: 7 }));
+  const a = generate(ch, { seed: 7 }).events.map(e => e.midi).join();
+  const b = generate(ch, { seed: 8 }).events.map(e => e.midi).join();
+  assert.notEqual(a, b);
+});
+
+test('generator: weak notes appear more often', () => {
+  const ch = CHAPTERS[1];
+  let plain = 0, weighted = 0;
+  for (let s = 1; s <= 200; s++) {
+    plain += generate(ch, { seed: s }).events.filter(e => e.midi === 53).length;
+    weighted += generate(ch, { seed: s, weights: { 1: 4 } }).events.filter(e => e.midi === 53).length;
+  }
+  assert.ok(weighted > plain * 1.8, `${weighted} vs ${plain}`);
+});
+
+// ---- judge ----
+const ex = generate(CHAPTERS[2], { seed: 42, bpm: 80 });
+const notes = toTimedNotes(ex);
+function play(judge, presses) {
+  const evs = [];
+  for (const p of presses) { evs.push(...judge.update(p.t)); evs.push(judge.noteOn(p.midi, p.t)); if (p.off) { const o = judge.noteOff(p.midi, p.off); if (o) evs.push(o); } }
+  evs.push(...judge.update(1e9));
+  return evs;
+}
+
+test('judge: perfect play is 100%', () => {
+  const j = new Judge(notes, { windows: WINDOWS });
+  play(j, notes.map(n => ({ midi: n.midi, t: n.t, off: n.t + n.durMs * 0.9 })));
+  const s = summarize(j.results);
+  assert.equal(s.accuracy, 100); assert.equal(s.grade, 'S'); assert.ok(isGatePass(s));
+});
+
+test('judge: consistently 80 ms late -> all hits, "great", lateness reported', () => {
+  const j = new Judge(notes, { windows: WINDOWS });
+  play(j, notes.map(n => ({ midi: n.midi, t: n.t + 80, off: n.t + n.durMs })));
+  const s = summarize(j.results);
+  assert.equal(s.pitchPct, 100);
+  assert.ok(j.results.every(r => r.timing === 'great'));
+  assert.equal(s.medianDelta, 80);
+});
+
+test('judge: wrong note, then correcting it, costs that note but nothing more', () => {
+  const j = new Judge(notes, { windows: WINDOWS });
+  const n0 = notes[0];
+  const wrongMidi = n0.midi === 60 ? 62 : 60;
+  const e1 = j.noteOn(wrongMidi, n0.t + 10);
+  const e2 = j.noteOn(n0.midi, n0.t + 150);
+  assert.equal(e1.kind, 'wrong'); assert.equal(e1.index, 0);
+  assert.equal(e2.kind, 'correction');
+  assert.equal(j.results[0].kind, 'wrong');
+});
+
+test('judge: nothing played -> misses; random key far from notes -> stray', () => {
+  const j = new Judge(notes, { windows: WINDOWS });
+  const e = j.noteOn(60, -1000);
+  assert.equal(e.kind, 'stray');
+  const misses = j.update(1e9);
+  assert.equal(misses.length, notes.length);
+});
+
+test('judge: releasing a long note too early is "short"', () => {
+  const longIdx = notes.findIndex(n => n.hold);
+  assert.ok(longIdx >= 0);
+  const j = new Judge(notes, { windows: WINDOWS });
+  const n = notes[longIdx];
+  j.first = longIdx;
+  j.noteOn(n.midi, n.t);
+  const ev = j.noteOff(n.midi, n.t + n.durMs * 0.3);
+  assert.equal(ev.kind, 'short');
+});
+
+test('judge: chapter 0 accepts any key', () => {
+  const r = generate(CHAPTERS[0], { seed: 3, bpm: 60 });
+  const rn = toTimedNotes(r);
+  const j = new Judge(rn, { windows: WINDOWS, anyKey: true });
+  play(j, rn.map((n, i) => ({ midi: 40 + i, t: n.t })));
+  assert.equal(summarize(j.results).pitchPct, 100);
+});
+
+// ---- scoring ----
+test('scorer: wrong costs more than miss, streak, fail only when allowed', () => {
+  const s = new Scorer(10, { canFail: true });
+  s.apply({ kind: 'miss' }); assert.equal(s.nerve, 95);
+  s.apply({ kind: 'wrong' }); assert.equal(s.nerve, 87);
+  for (let i = 0; i < 20; i++) s.apply({ kind: 'hit', timing: 'perfect' });
+  assert.equal(s.streak, 20); assert.equal(s.multiplier, 2);
+  s.apply({ kind: 'miss' }); assert.equal(s.streak, 20, 'a miss only pauses the streak');
+  s.apply({ kind: 'wrong' }); assert.equal(s.streak, 0);
+  for (let i = 0; i < 20; i++) s.apply({ kind: 'wrong' });
+  assert.ok(s.failed);
+  const easy = new Scorer(10);
+  for (let i = 0; i < 20; i++) easy.apply({ kind: 'wrong' });
+  assert.equal(easy.failed, false, 'no fail in practice difficulty');
+  assert.equal(grade(97), 'S'); assert.equal(grade(91.9), 'B');
+});
+
+// ---- progress ----
+function memStorage() { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; }
+const good = { accuracy: 98, pitchPct: 100, onTimePct: 95, grade: 'S' };
+const ok = { accuracy: 93, pitchPct: 94, onTimePct: 85, grade: 'A' };
+const bad = { accuracy: 60, pitchPct: 60, onTimePct: 50, grade: 'D' };
+
+test('progress: step up, gate passes, chapter unlock, persistence', () => {
+  const st = new Store(memStorage());
+  assert.ok(st.unlocked(0)); assert.ok(!st.unlocked(1));
+  st.applyRun(0, { mode: 'stretch', summary: ok, gatePass: false });
+  st.applyRun(0, { mode: 'stretch', summary: ok, gatePass: false });
+  assert.equal(st.chapter(0).step, 2);
+  st.applyRun(0, { mode: 'stretch', summary: good, gatePass: true });
+  st.applyRun(0, { mode: 'stretch', summary: ok, gatePass: false });   // breaks the streak of gate passes
+  assert.equal(st.chapter(0).topPasses, 0);
+  for (let i = 0; i < 3; i++) st.applyRun(0, { mode: 'stretch', summary: good, gatePass: true });
+  assert.ok(st.chapter(0).done); assert.ok(st.unlocked(1));
+  const again = new Store(st.storage);
+  assert.ok(again.unlocked(1), 'saved and loaded');
+});
+
+test('progress: comfortable never levels up; two bad runs lower tempo; test-out', () => {
+  const st = new Store(memStorage());
+  st.applyRun(1, { mode: 'comfortable', summary: good, gatePass: true });
+  assert.equal(st.chapter(1).step, 0);
+  st.chapter(1).step = 2;
+  st.applyRun(1, { mode: 'stretch', summary: bad }); st.applyRun(1, { mode: 'stretch', summary: bad });
+  assert.equal(st.chapter(1).step, 1);
+  st.applyRun(2, { mode: 'testout', summary: good, gatePass: true });
+  assert.ok(st.chapter(2).done);
+});
+
+test('note mastery: new -> learning -> fluent', () => {
+  const st = new Store(memStorage());
+  const k = 'treble:G4';
+  assert.equal(st.mastery(k), 'new');
+  for (let i = 0; i < 10; i++) st.recordNote(k, i > 2, 1500);
+  assert.equal(st.mastery(k), 'learning');
+  for (let i = 0; i < 20; i++) st.recordNote(k, true, 600);
+  assert.equal(st.mastery(k), 'fluent');
+  st.recordNote(k, false, null, 'A4', 'G4');
+  assert.deepEqual(st.topConfusions(1), [['G4>A4', 1]]);
+});

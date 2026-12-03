@@ -5,6 +5,8 @@ import { Judge } from './judge.js';
 import { Scorer, summarize, isGatePass } from './score.js';
 import { StaffView } from './render.js';
 import { itemKey, noteName } from './music.js';
+import { KeyboardView } from './keyboard.js';
+import { ghostTracker, keyHints, hintUpdater } from './assist.js';
 
 const COUNT_IN_BEATS = 8;   // 2 bars (GAME_PLAN.md 4: two bars of count-in in the first chapters)
 
@@ -36,6 +38,7 @@ export function startRun({ root, ch, mode, app, onEnd }) {
       <div class="nerve ${canFail ? '' : 'info'}" title="Nerve"><div id="nerve"></div></div>
       <div class="stage"><canvas id="cv"></canvas><div class="count" id="count"></div><div class="streak" id="streak"></div></div>
       <div class="progress"><div id="prog"></div></div>
+      <div id="kb"></div>
       <div class="hint">Esc = stop · ${ch.rhythmOnly ? 'any key counts: play on the beat, hold long notes, stay silent on rests' : 'read the note, play it on the beat, keep going after mistakes'}</div>
     </div>`;
   const $ = id => root.querySelector('#' + id);
@@ -43,6 +46,8 @@ export function startRun({ root, ch, mode, app, onEnd }) {
   view.layout(ex);
   const onResize = () => view.resize();
   window.addEventListener('resize', onResize);
+  const kb = new KeyboardView($('kb'));
+  const unfollow = kb.follow(input), ghosts = ghostTracker(input), setHints = hintUpdater(kb);
 
   const ctx = audio.ensure();
   const bus = audio.newBus();
@@ -119,11 +124,17 @@ export function startRun({ root, ch, mode, app, onEnd }) {
     const rel = now - T0, beat = rel / beatMs;
     for (const m of judge.update(rel - lat)) handle(m, now);
     checkBars();
-    view.frame(beat, fx, goldBars, now);
+    view.frame(beat, fx, goldBars, now, ghosts.list(now));
+    // keyboard hints: start note during the count-in, then only brand-new notes
+    let nextIdx = judge.first; while (nextIdx < notes.length && judge.results[nextIdx]) nextIdx++;
+    const hints = keyHints({ ch, store, countIn: beat < 0, first: notes[0], next: notes[nextIdx] });
+    setHints(hints);
     // HUD
     const count = $('count');
-    if (beat < 0) { const b = Math.floor(beat + COUNT_IN_BEATS); count.textContent = beat > -4 ? String((b % 4) + 1) : (b % 4 === 0 ? 'Get ready' : '·'); }
-    else count.textContent = '';
+    if (beat < 0) {
+      const b = Math.floor(beat + COUNT_IN_BEATS);
+      count.innerHTML = (beat > -4 ? String((b % 4) + 1) : (b % 4 === 0 ? 'Get ready' : '·')) + (Object.values(hints).includes('start') ? '<small>Start on the gold key</small>' : '');
+    } else count.textContent = '';
     $('nerve').style.width = scorer.nerve + '%';
     $('nerve').className = scorer.nerve < 30 ? 'low' : '';
     const judged = judge.results.filter(Boolean).length;
@@ -140,7 +151,7 @@ export function startRun({ root, ch, mode, app, onEnd }) {
   function finish(aborted, failed = false) {
     if (ended) return;
     ended = true;
-    cancelAnimationFrame(raf); off(); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize);
+    cancelAnimationFrame(raf); off(); unfollow(); ghosts.dispose(); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize);
     audio.stopBus(bus);
     if (aborted) { store.save(); return onEnd({ aborted: true }); }
     const done = judge.results.map(r => r ?? { kind: 'miss' });

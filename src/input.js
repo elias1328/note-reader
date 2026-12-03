@@ -15,7 +15,7 @@ export class Input {
     this.pressed = new Set();
   }
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  emit(e) { for (const f of [...this.listeners]) f(e); }
+  emit(e) { for (const f of [...this.listeners]) { try { f(e); } catch (err) { console.error(err); } } }  // one failing listener must not swallow the note
 
   get midiSupported() { return typeof navigator !== 'undefined' && !!navigator.requestMIDIAccess; }
 

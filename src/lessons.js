@@ -1,0 +1,296 @@
+// Lessons: short cards that teach one thing and let you try it on the keyboard right away.
+// Every card can be repeated ("Again") and you can go back; nothing is timed or scored.
+import { StaffView } from './render.js';
+import { KeyboardView } from './keyboard.js';
+import { ghostTracker, hintUpdater } from './assist.js';
+import { noteName, fromName, defaultClef } from './music.js';
+
+// ---------- helpers for writing lessons ----------
+const n = (name, clef, extra = {}) => ({ midi: fromName(name), clef, ...extra });
+const tr = (name, extra) => n(name, 'treble', extra);
+const bs = (name, extra) => n(name, 'bass', extra);
+const rh = (dur, extra = {}) => ({ midi: 71, clef: 'rhythm', dur, ...extra });
+
+// ---------- the tutorial (basics) ----------
+export const BASICS = {
+  title: 'Tutorial: the basics',
+  cards: [
+    { title: 'How lessons work', text: `<p>Read a little, then try it on the keyboard. Take as long as you like: every card has <b>Again</b>, and you can go <b>Back</b>.</p>
+        <p>The keyboard at the bottom <b>always shows what you play</b>, with the note's name. The blue see-through note on the staff shows where your note is written.</p>
+        <p>Try it: play any keys.</p>`,
+      staff: { kind: 'grand', notes: [] }, task: { type: 'explore', count: 3 } },
+    { title: 'The staff', text: `<p>Music is written on a <b>staff</b>: 5 lines with 4 spaces between them. A note sits either <b>on a line</b> (the line goes through it) or <b>in a space</b> (between two lines).</p>`,
+      staff: { kind: 'treble', notes: [tr('E4', { label: 'line' }), tr('F4', { label: 'space' }), tr('G4', { label: 'line' }), tr('A4', { label: 'space' }), tr('B4', { label: 'line' }), tr('C5', { label: 'space' })] } },
+    { title: 'High and low', text: `<p><b>Higher on the staff = higher sound = further right on the keyboard.</b> Lower on the staff = further left.</p>
+        <p>Play some low keys and some high keys, and watch where the blue note appears.</p>`,
+      staff: { kind: 'grand', notes: [] }, task: { type: 'explore', count: 5, distinct: true } },
+    { title: 'Two staves, two hands', text: `<p>Piano music uses two staves joined together (the <b>grand staff</b>).</p>
+        <p><b>Top staff</b>, marked with the <b>treble clef</b> 𝄞: higher notes, usually your <b>right hand</b>.<br>
+        <b>Bottom staff</b>, marked with the <b>bass clef</b> 𝄢: lower notes, usually your <b>left hand</b>.</p>
+        <p>The clef at the start of a staff tells you which notes its lines mean. You will learn the treble clef first.</p>`,
+      staff: { kind: 'grand', notes: [tr('G4', { label: 'treble staff: right hand' }), bs('F3', { label: 'bass staff: left hand' })] } },
+    { title: 'Middle C', text: `<p><b>Middle C</b> is the note between the two staves. It sits on its own short extra line, called a <b>ledger line</b>.</p>
+        <p>On the keyboard: find a group of <b>two black keys</b> near the middle (often near the brand name). Middle C is the white key <b>just left</b> of them. It is marked in gold.</p>`,
+      staff: { kind: 'treble', notes: [tr('C4', { label: 'middle C' })] }, hint: true,
+      task: { type: 'play', seq: [tr('C4'), tr('C4'), tr('C4')], say: 'Play middle C three times.' } },
+    { title: 'Steps and skips', text: `<p>From a line to the <b>next space</b> (or a space to the next line) is a <b>step</b>: the very next white key.</p>
+        <p>From a line to the <b>next line</b> is a <b>skip</b>: jump over one white key.</p>`,
+      staff: { kind: 'treble', notes: [] },
+      task: { type: 'play', seq: [tr('C4', { label: 'C' }), tr('D4', { label: 'step' }), tr('C4', { label: 'C' }), tr('E4', { label: 'skip' })], say: 'Play C, step up to D, back to C, then skip up to E.', hintAll: true } },
+    { title: 'You know the basics', text: `<p>That's everything you need to start. Each chapter has its own short lesson before you practise.</p>
+        <p>You can replay this tutorial any time (<b>Tutorial</b> on the main screen), or use <b>Free play</b> to explore the keyboard and staff for as long as you like.</p>`,
+      final: true },
+  ],
+};
+
+// ---------- one lesson per chapter ----------
+export const LESSONS = {
+  0: {
+    title: 'Lesson: note lengths and rhythm',
+    cards: [
+      { title: 'Bars and beats', text: `<p>Music is read <b>left to right</b>, like text. <b>Bar lines</b> (the vertical lines) cut it into <b>bars</b>.</p>
+          <p>The <b>4 over 4</b> at the start is the <b>time signature</b>: every bar has <b>4 beats</b>. Count them: "1, 2, 3, 4".</p>
+          <p>In this chapter <b>any key counts</b>. Only the rhythm matters.</p>`,
+        staff: { kind: 'rhythm', notes: [rh(1), rh(1), rh(2), rh(4)] } },
+      { title: 'The parts of a note', text: `<p>A note has a round <b>head</b>. Most notes also have a <b>stem</b>: the thin line coming out of the head.</p>
+          <p>The head <b>filled</b> or <b>hollow</b>, with or without a stem, tells you <b>how long</b> the note lasts.</p>
+          <p>A stem can point <b>up or down</b>. That changes nothing about how you play it: notes low on the staff get their stem up, high notes get it down, just so it fits neatly.</p>`,
+        staff: { kind: 'treble', notes: [tr('E4', { label: 'stem up' }), tr('C5', { label: 'stem down' }), tr('G4', { dur: 4, label: 'no stem' })] } },
+      { title: 'Quarter note: 1 beat', text: `<p>A <b>filled head with a stem</b> is a <b>quarter note</b>. It lasts <b>1 beat</b>.</p><p>Press any key and let go when the counter has said "1".</p>`,
+        staff: { kind: 'rhythm', notes: [rh(1, { label: '1 beat' })] }, task: { type: 'hold', beats: 1 } },
+      { title: 'Half note: 2 beats', text: `<p>A <b>hollow head with a stem</b> is a <b>half note</b>. It lasts <b>2 beats</b>: hold the key through "1, 2".</p>`,
+        staff: { kind: 'rhythm', notes: [rh(2, { label: '2 beats' })] }, task: { type: 'hold', beats: 2 } },
+      { title: 'Whole note: 4 beats', text: `<p>A <b>hollow head without a stem</b> is a <b>whole note</b>. It fills a whole bar: <b>4 beats</b>. Hold it through "1, 2, 3, 4".</p>`,
+        staff: { kind: 'rhythm', notes: [rh(4, { label: '4 beats' })] }, task: { type: 'hold', beats: 4 } },
+      { title: 'Rests: silent beats', text: `<p>A <b>rest</b> means: <b>don't play</b>, stay silent for that long.</p>
+          <p><b>Quarter rest</b> (the zig-zag): 1 silent beat. <b>Half rest</b> (a block sitting <i>on</i> the line, like a hat): 2 beats. <b>Whole rest</b> (a block hanging <i>under</i> the line, like a hole): 4 beats.</p>`,
+        staff: { kind: 'rhythm', notes: [rh(1, { rest: true, label: '1 beat' }), rh(2, { rest: true, label: '2 beats' }), rh(4, { rest: true, label: '4 beats' })] } },
+      { title: 'How a run works', text: `<p>First you hear <b>2 bars of clicks</b> (count along: 1 2 3 4, 1 2 3 4). Then the music slides towards the <b>blue line</b>.</p>
+          <p><b>Play when a note touches the blue line.</b> Hold long notes, stay silent on rests, and <b>keep going after mistakes</b>.</p>
+          <p>Marks you will see: <span style="color:#7cc4f0">blue tick</span> = good, <span style="color:#E69F00">amber dash</span> = a bit early or late, <span style="color:#ff8a4c">✕</span> = wrong key, <span style="color:#ff8a4c">dashed circle</span> = missed.</p>`,
+        final: true },
+    ],
+  },
+  1: {
+    title: 'Lesson: middle C',
+    cards: [
+      { title: 'Middle C on the treble staff', text: `<p>Middle C sits <b>below</b> the treble staff on a short <b>ledger line</b>: an extra line for notes that don't fit on the staff.</p>
+          <p>On the keyboard it is the white key just left of the two black keys near the middle (gold).</p>`,
+        staff: { kind: 'treble', notes: [tr('C4', { label: 'middle C' })] }, hint: true },
+      { title: 'Your right hand', text: `<p>Fingers are numbered: <b>1 = thumb</b>, 2 = pointer, 3 = middle, 4 = ring, 5 = little finger.</p>
+          <p>Put your <b>right thumb (1) on middle C</b>. Keep the other fingers resting on the next white keys.</p>`,
+        staff: { kind: 'treble', notes: [] }, hint: true,
+        task: { type: 'play', seq: [tr('C4'), tr('C4'), tr('C4'), tr('C4')], say: 'Play middle C four times with your thumb.' } },
+      { title: 'Same note, different lengths', text: `<p>In this chapter every note is middle C, so you can focus on <b>how long</b> each one is: whole note 4 beats, half note 2, quarter note 1.</p>`,
+        staff: { kind: 'treble', notes: [tr('C4', { dur: 4, label: '4' }), tr('C4', { dur: 2, label: '2' }), tr('C4', { label: '1' }), tr('C4', { label: '1' })] }, final: true },
+    ],
+  },
+  2: {
+    title: 'Lesson: D and E',
+    cards: [
+      { title: 'D: hanging under the staff', text: `<p><b>D</b> is one step above C. It sits in the space <b>just below</b> the staff, hanging under the bottom line. Play it with finger 2.</p>`,
+        staff: { kind: 'treble', notes: [] }, hint: true,
+        task: { type: 'play', seq: [tr('C4', { label: 'C' }), tr('D4', { label: 'D' }), tr('C4', { label: 'C' }), tr('D4', { label: 'D' })], say: 'C, D, C, D.' } },
+      { title: 'E: on the bottom line', text: `<p><b>E</b> is the next step: it sits <b>on the bottom line</b> of the staff. Finger 3.</p>`,
+        staff: { kind: 'treble', notes: [] }, hint: true,
+        task: { type: 'play', seq: [tr('C4', { label: 'C' }), tr('D4', { label: 'D' }), tr('E4', { label: 'E' })], say: 'Walk up: C, D, E.' } },
+      { title: 'Now read them', text: `<p>Ledger line = C. Hanging under the staff = D. On the bottom line = E.</p><p>No gold keys this time: read each note.</p>`,
+        staff: { kind: 'treble', notes: [] },
+        task: { type: 'play', seq: ['E4', 'D4', 'C4', 'D4', 'E4', 'C4'].map(x => tr(x)), say: 'Read and play.' } },
+    ],
+  },
+  3: {
+    title: 'Lesson: F and G',
+    cards: [
+      { title: 'F: the first space', text: `<p><b>F</b> is one step above E: the <b>first space</b> inside the staff. Finger 4.</p>`,
+        staff: { kind: 'treble', notes: [] }, hint: true,
+        task: { type: 'play', seq: [tr('E4', { label: 'E' }), tr('F4', { label: 'F' }), tr('E4', { label: 'E' }), tr('F4', { label: 'F' })], say: 'E, F, E, F.' } },
+      { title: 'G: the line the clef curls around', text: `<p><b>G</b> sits on the <b>second line</b>. The treble clef curls around exactly this line: that's why it's also called the <b>G clef</b>. G is a <b>landmark</b>: a note you'll know by sight. Finger 5.</p>`,
+        staff: { kind: 'treble', notes: [] }, hint: true,
+        task: { type: 'play', seq: [tr('F4', { label: 'F' }), tr('G4', { label: 'G' }), tr('F4', { label: 'F' }), tr('G4', { label: 'G' })], say: 'F, G, F, G.' } },
+      { title: 'The C position', text: `<p>One finger per key: <b>C D E F G = fingers 1 2 3 4 5</b>. This hand position is where most beginner music lives.</p>`,
+        staff: { kind: 'treble', notes: [] },
+        task: { type: 'play', seq: ['C4', 'D4', 'E4', 'F4', 'G4', 'F4', 'E4', 'D4', 'C4'].map(x => tr(x)), say: 'Up and down: read each note.' } },
+    ],
+  },
+  4: {
+    title: 'Lesson: up to high C',
+    cards: [
+      { title: 'Skips', text: `<p>From now on notes can <b>skip</b>: line to the next line, or space to the next space. On the keyboard you jump over one white key.</p>`,
+        staff: { kind: 'treble', notes: [] }, hintAll: true,
+        task: { type: 'play', seq: [tr('C4', { label: 'line' }), tr('E4', { label: 'line' }), tr('G4', { label: 'line' })], say: 'C, E, G: line, line, line. Each is a skip.' } },
+      { title: 'A and B', text: `<p><b>A</b> is the second space, <b>B</b> is the middle line. Your hand has to move up: that's normal.</p>`,
+        staff: { kind: 'treble', notes: [] }, hint: true,
+        task: { type: 'play', seq: [tr('G4', { label: 'G' }), tr('A4', { label: 'A' }), tr('B4', { label: 'B' })], say: 'G, A, B.' } },
+      { title: 'High C: a landmark', text: `<p><b>C5</b> is in the <b>third space</b>. It's the C one octave (8 white keys) above middle C. Another landmark.</p>`,
+        staff: { kind: 'treble', notes: [] }, hint: true,
+        task: { type: 'play', seq: [tr('C4', { label: 'middle C' }), tr('C5', { label: 'high C' }), tr('C4'), tr('C5')], say: 'Middle C, high C, and again.' } },
+      { title: 'Read the octave', text: `<p>All of them, from high C down to middle C.</p>`,
+        staff: { kind: 'treble', notes: [] },
+        task: { type: 'play', seq: ['C5', 'B4', 'A4', 'G4', 'F4', 'E4', 'D4', 'C4'].map(x => tr(x)), say: 'Read and play.' } },
+    ],
+  },
+  5: {
+    title: 'Lesson: the bass clef',
+    cards: [
+      { title: 'The bass clef', text: `<p>The <b>bass clef</b> 𝄢 is for lower notes, usually your <b>left hand</b>. Its lines mean <b>different notes</b> than in the treble clef.</p>
+          <p>Its two dots sit around the <b>4th line</b>: that line is <b>F</b> (below middle C). That's why it's also called the <b>F clef</b>.</p>`,
+        staff: { kind: 'bass', notes: [bs('F3', { label: 'F (between the dots)' })] } },
+      { title: 'Low C', text: `<p><b>C3</b> sits in the <b>second space</b> of the bass staff. It's the C one octave below middle C.</p>
+          <p>Put your <b>left little finger (5)</b> on it.</p>`,
+        staff: { kind: 'bass', notes: [] }, hint: true,
+        task: { type: 'play', seq: [bs('C3', { label: 'C' }), bs('C3'), bs('C3')], say: 'Play low C three times with your left little finger.' } },
+      { title: 'D and E', text: `<p><b>D</b> is the <b>middle line</b> (finger 4), <b>E</b> is the <b>third space</b> (finger 3). Steps again: space, line, space.</p>`,
+        staff: { kind: 'bass', notes: [] }, hint: true,
+        task: { type: 'play', seq: [bs('C3', { label: 'C' }), bs('D3', { label: 'D' }), bs('E3', { label: 'E' })], say: 'C, D, E.' } },
+      { title: 'Now read them', text: `<p>No gold keys: read each note.</p>`,
+        staff: { kind: 'bass', notes: [] },
+        task: { type: 'play', seq: ['E3', 'D3', 'C3', 'D3', 'E3', 'C3'].map(x => bs(x)), say: 'Read and play.' } },
+    ],
+  },
+  6: {
+    title: 'Lesson: bass F and G',
+    cards: [
+      { title: 'F: between the dots', text: `<p><b>F</b> is the <b>4th line</b>, right between the two dots of the bass clef. A landmark. Finger 2.</p>`,
+        staff: { kind: 'bass', notes: [] }, hint: true,
+        task: { type: 'play', seq: [bs('E3', { label: 'E' }), bs('F3', { label: 'F' }), bs('E3'), bs('F3')], say: 'E, F, E, F.' } },
+      { title: 'G: the top space', text: `<p><b>G</b> is the <b>top space</b>. Thumb (1). Now your left hand covers C D E F G with fingers 5 4 3 2 1.</p>`,
+        staff: { kind: 'bass', notes: [] }, hint: true,
+        task: { type: 'play', seq: [bs('F3', { label: 'F' }), bs('G3', { label: 'G' }), bs('F3'), bs('G3')], say: 'F, G, F, G.' } },
+      { title: 'Read the position', text: `<p>Up and down in the bass clef.</p>`,
+        staff: { kind: 'bass', notes: [] },
+        task: { type: 'play', seq: ['C3', 'D3', 'E3', 'F3', 'G3', 'F3', 'E3', 'D3', 'C3'].map(x => bs(x)), say: 'Read and play.' } },
+    ],
+  },
+  7: {
+    title: 'Lesson: both staves',
+    cards: [
+      { title: 'Both hands ready', text: `<p><b>Right thumb on middle C</b> (top staff), <b>left little finger on low C</b> (bottom staff). In this chapter the music <b>passes between your hands</b>, two bars at a time.</p>
+          <p>Always check <b>which staff</b> a note is on: that tells you which hand plays it.</p>`,
+        staff: { kind: 'grand', notes: [] }, hint: true,
+        task: { type: 'play', seq: [tr('C4', { label: 'right' }), bs('C3', { label: 'left' }), tr('C4'), bs('C3')], say: 'Right, left, right, left.' } },
+      { title: 'Read across both staves', text: `<p>Three notes in each hand.</p>`,
+        staff: { kind: 'grand', notes: [] },
+        task: { type: 'play', seq: [tr('C4'), tr('D4'), tr('E4'), bs('E3'), bs('D3'), bs('C3')], say: 'Read and play.' } },
+    ],
+  },
+  8: {
+    title: 'Lesson: landmarks',
+    cards: [
+      { title: 'Landmarks', text: `<p><b>Landmarks</b> are notes you recognise instantly. Every other note you read as a <b>step or skip from the nearest landmark</b>. That's how good readers read fast.</p>`,
+        staff: { kind: 'grand', notes: [bs('C3', { label: 'C3' }), bs('F3', { label: 'F3' }), tr('C4', { label: 'middle C' }), tr('G4', { label: 'G4' }), tr('C5', { label: 'C5' })] } },
+      { title: 'Middle C, written two ways', text: `<p>Middle C can be written <b>under the treble staff</b> or <b>above the bass staff</b>, each time on its own ledger line. It's the <b>same key</b>.</p>`,
+        staff: { kind: 'grand', notes: [] }, hint: true,
+        task: { type: 'play', seq: [tr('C4', { label: 'treble' }), bs('C4', { label: 'bass' })], say: 'Both are middle C.' } },
+      { title: 'Jump between landmarks', text: `<p>No hints: find each one.</p>`,
+        staff: { kind: 'grand', notes: [] },
+        task: { type: 'play', seq: [bs('C3'), bs('F3'), tr('C4'), tr('G4'), tr('C5'), bs('C4')], say: 'Read and play.' } },
+    ],
+  },
+};
+
+/**
+ * Show a lesson. onDone(choice): 'done' after the last card, or 'quit'.
+ * finalButtons: [{id, label}] shown on the last card (default: one "Done" button).
+ */
+export function runLesson({ root, app, lesson, onDone, finalButtons = [{ id: 'done', label: 'Done' }] }) {
+  const { input, audio } = app;
+  let idx = 0, view = null, kb = null, unfollow = () => {}, ghosts = null, setHints = null, offTask = () => {}, raf = 0, timers = [];
+  const cleanupCard = () => { offTask(); offTask = () => {}; cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; unfollow(); ghosts?.dispose(); };
+  const onKey = e => {
+    if (e.key === 'Escape') { e.preventDefault(); end('quit'); }
+    else if (e.key === 'ArrowRight' || e.key === 'Enter') { const b = root.querySelector('#next:not([disabled])'); if (b) { e.preventDefault(); b.click(); } }
+    else if (e.key === 'ArrowLeft') { const b = root.querySelector('#prev'); if (b) { e.preventDefault(); b.click(); } }
+  };
+  window.addEventListener('keydown', onKey);
+  const onResize = () => view?.resize();
+  window.addEventListener('resize', onResize);
+
+  function end(choice) { cleanupCard(); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize); onDone(choice); }
+
+  function show(i) {
+    cleanupCard();
+    idx = i;
+    const card = lesson.cards[i], last = i === lesson.cards.length - 1;
+    root.innerHTML = `
+      <div class="lesson">
+        <div class="lhead"><span>${lesson.title}</span><span>${i + 1} / ${lesson.cards.length}</span><button class="link" id="quit">Close (Esc)</button></div>
+        <div class="card"><h2>${card.title}</h2>${card.text}</div>
+        ${card.staff ? '<div class="stage lessonstage"><canvas id="cv"></canvas></div>' : ''}
+        <p class="status" id="say">${card.task?.say ?? ''}</p>
+        <div class="row nav">
+          ${i > 0 ? '<button class="secondary" id="prev">← Back</button>' : ''}
+          ${card.task ? '<button class="secondary" id="again">Again</button>' : ''}
+          ${last ? finalButtons.map((b, k) => `<button id="fb-${b.id}" class="${k ? 'secondary' : ''}">${b.label}</button>`).join('') : `<button id="next" ${card.task ? 'disabled' : ''}>Next →</button>`}
+        </div>
+        <div id="kb"></div>
+      </div>`;
+    const $ = id => root.querySelector('#' + id);
+    $('quit').onclick = () => end('quit');
+    if ($('prev')) $('prev').onclick = () => show(idx - 1);
+    if ($('next')) $('next').onclick = () => show(idx + 1);
+    if (last) finalButtons.forEach(b => ($('fb-' + b.id).onclick = () => end(b.id)));
+    if ($('again')) $('again').onclick = () => show(idx);
+    kb = new KeyboardView($('kb'));
+    unfollow = kb.follow(input); ghosts = ghostTracker(input); setHints = hintUpdater(kb);
+    view = card.staff ? new StaffView($('cv'), card.staff.kind) : null;
+    const t = card.task;
+    const done = msg => { $('say').innerHTML = `✓ ${msg ?? 'Well done!'} ${last ? '' : 'Press <b>Next</b> (or Enter), or <b>Again</b> to repeat.'}`; $('say').classList.add('ok'); if ($('next')) $('next').disabled = false; };
+
+    let notes = card.staff?.notes ?? [], hints = {};
+    if (card.hint && notes.length) notes.forEach(x => (hints[x.midi] = 'new'));
+
+    if (t?.type === 'play') {
+      let k = 0;
+      const seq = t.seq.map(s => ({ ...s, clef: s.clef ?? defaultClef(s.midi) }));
+      const target = () => seq[k];
+      notes = seq.map(s => ({ ...s }));
+      const refresh = () => {
+        notes.forEach((x, j) => { x.f = j < k ? { state: 'hit', timing: 'perfect', delta: 0, at: 0 } : null; x.ring = j === k ? 'rgba(0,114,178,0.5)' : null; });
+        hints = {};
+        if (k < seq.length && (card.hint || t.hintAll || card.hintAll)) hints[target().midi] = 'new';
+      };
+      refresh();
+      offTask = input.on(e => {
+        if (e.type !== 'on' || k >= seq.length) return;
+        if (e.midi === target().midi) { k++; refresh(); if (k === seq.length) done(); }
+        else $('say').textContent = `That was ${noteName(e.midi)}. The ringed note is ${e.midi < target().midi ? 'higher: go further right' : 'lower: go further left'}.`;
+      });
+    } else if (t?.type === 'explore') {
+      const seen = new Set();
+      offTask = input.on(e => {
+        if (e.type !== 'on') return;
+        seen.add(t.distinct ? e.midi : seen.size);
+        $('say').textContent = `${noteName(e.midi)}: ${e.midi >= 60 ? 'top staff (treble)' : 'bottom staff (bass)'}${e.midi === 60 ? ', middle C' : ''}`;
+        if (seen.size >= t.count) done('Nice. Keep playing as long as you like.');
+      });
+    } else if (t?.type === 'hold') {
+      const beatMs = 750;
+      let down = null;
+      $('say').innerHTML = `Hold for <b>${t.beats}</b> beat${t.beats > 1 ? 's' : ''}. <span class="counter" id="ctr"></span>`;
+      offTask = input.on(e => {
+        if (e.type === 'on' && !down) {
+          down = { t: performance.now(), midi: e.midi };
+          timers.forEach(clearTimeout); timers = [];
+          for (let b = 0; b < 6; b++) timers.push(setTimeout(() => { audio.ensure(); audio.click(performance.now() + 20, b === 0); const c = $('ctr'); if (c && down) c.textContent = [...Array(b + 1).keys()].map(x => x + 1).join('  '); }, b * beatMs));
+        } else if (e.type === 'off' && down && e.midi === down.midi) {
+          timers.forEach(clearTimeout); timers = [];
+          const held = (performance.now() - down.t) / beatMs; down = null;
+          const ok = held >= t.beats - 0.4 && held <= t.beats + 0.8;
+          if (ok) done(`You held it ${held.toFixed(1)} beats.`);
+          else $('say').innerHTML = `You held it <b>${held.toFixed(1)}</b> beats: ${held < t.beats ? 'a bit short' : 'too long'}. Try again: ${t.beats} beat${t.beats > 1 ? 's' : ''}. <span class="counter" id="ctr"></span>`;
+        }
+      });
+    }
+
+    const loop = () => {
+      const now = performance.now();
+      if (view) view.still(notes, now, ghosts.list(now));
+      setHints(hints);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+  }
+  show(0);
+}
+

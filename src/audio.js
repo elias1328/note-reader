@@ -36,7 +36,8 @@ export class Audio {
   }
 
   /** Woodblock-like click; accent = beat 1. */
-  click(perfMs, accent = false, bus = this.master) {
+  click(perfMs, accent = false, bus = null) {
+    this.ensure(); bus ??= this.master;
     const t = Math.max(this.ctx.currentTime, this.perfToCtx(perfMs));
     const o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = 'sine'; o.frequency.value = accent ? 1760 : 1180;
@@ -46,15 +47,16 @@ export class Audio {
   }
 
   /** Play a note with the current instrument. Returns a release function. */
-  note(midi, { velocity = 90, when = null, gain = 1, bus = this.master, dur = null } = {}) {
+  note(midi, { velocity = 90, when = null, gain = 1, bus = null, dur = null } = {}) {
+    this.ensure(); bus ??= this.master;
     const v = makeVoice(this.ctx, this.instrument, this.sampleSet, midi, velocity / 127 * gain, when ?? this.ctx.currentTime, bus);
     if (dur != null) v.release((when ?? this.ctx.currentTime) + dur);
     return () => v.release();
   }
 
   // ---- live keys from the player: one voice per key, re-striking a key fades the old voice ----
-  keyDown(midi, velocity, bus = this.master) {
-    this.ensure();
+  keyDown(midi, velocity, bus = null) {
+    this.ensure(); bus ??= this.master;
     this.voices.get(midi)?.voice.release(undefined, 0.03);
     const voice = makeVoice(this.ctx, this.instrument, this.sampleSet, midi, velocity / 127, this.ctx.currentTime, bus);
     this.voices.set(midi, { voice, held: true });

@@ -1,14 +1,15 @@
 // Progress + per-note statistics, saved in the browser (localStorage).
 // Storage is injectable so the logic can be tested in Node.
-import { CHAPTERS } from './chapters.js';
+import { CHAPTERS, CURRICULUM_VERSION, PRACTICE_PASS } from './chapters.js';
 
 const KEY = 'noteReader.v1';
 const RECENT = 20;          // how many recent attempts per note are kept
 
 export function emptyState() {
   return {
-    settings: { input: null, synthForMidi: true, latencyMs: 0, onboarded: false },
-    chapters: Object.fromEntries(CHAPTERS.map(c => [c.id, { step: 0, topPasses: 0, done: false, lowRuns: 0, best: null }])),
+    curriculum: CURRICULUM_VERSION,
+    settings: { input: null, synthForMidi: true, latencyMs: 0, onboarded: false, keyHints: true },
+    chapters: emptyChapters(),
     notes: {},              // itemKey -> {seen, recent:[0/1], rts:[ms], last: dayNumber}
     confusions: {},         // "written>played" -> count
     history: [],            // [{date, chapter, mode, bpm, accuracy, grade, passed}]
@@ -21,7 +22,12 @@ export class Store {
     this.state = emptyState();
     try {
       const raw = storage?.getItem(KEY);
-      if (raw) this.state = merge(emptyState(), JSON.parse(raw));
+      if (raw) {
+        const saved = JSON.parse(raw);
+        // the chapter list changed: keep settings and note statistics, restart chapter progress
+        if (saved.curriculum !== CURRICULUM_VERSION) { delete saved.chapters; saved.curriculum = CURRICULUM_VERSION; }
+        this.state = merge(emptyState(), saved);
+      }
     } catch { /* corrupt data: start fresh */ }
   }
   save() { try { this.storage?.setItem(KEY, JSON.stringify(this.state)); } catch { /* storage full or blocked */ } }
@@ -64,7 +70,18 @@ export class Store {
   }
 
   // ---- chapters ----
-  chapter(id) { return this.state.chapters[id]; }
+  chapter(id) { return (this.state.chapters[id] ??= emptyChapter()); }
+  /** Play (scored) needs the lesson, and for note chapters a passed Practice. */
+  canPlay(id) { const st = this.chapter(id); return st.done || (st.lessonDone && (CHAPTERS[id].practice === false || st.practiceDone)); }
+  lessonSeen(id) { this.chapter(id).lessonDone = true; this.save(); }
+  /** Returns true if this practice passed (and unlocked Play). */
+  applyPractice(id, firstTry, total) {
+    const st = this.chapter(id), passed = total > 0 && firstTry / total >= PRACTICE_PASS;
+    if (passed) st.practiceDone = true;
+    st.lessonDone = true;
+    this.save();
+    return passed;
+  }
   unlocked(id) { return id === 0 || this.chapter(id - 1)?.done || this.chapter(id)?.done; }
 
   /**
@@ -107,6 +124,8 @@ export class Store {
   }
 }
 
+function emptyChapter() { return { step: 0, topPasses: 0, done: false, lowRuns: 0, best: null, lessonDone: false, practiceDone: false, furthest: 0 }; }
+function emptyChapters() { return Object.fromEntries(CHAPTERS.map(c => [c.id, emptyChapter()])); }
 const today = () => Math.floor(Date.now() / 86400000);
 function merge(base, saved) {
   for (const k of Object.keys(saved)) {

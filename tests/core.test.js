@@ -24,18 +24,33 @@ test('generator: 1000 seeds per chapter obey the rules', () => {
     const allowed = new Set((ch.items || []).map(i => `${i.clef}:${i.midi}`));
     for (let seed = 1; seed <= 1000; seed++) {
       const ex = generate(ch, { seed });
-      // every bar adds up to 4 beats
       const perBar = new Array(ex.bars).fill(0);
       ex.events.forEach(e => (perBar[e.bar] += e.dur));
       assert.ok(perBar.every(b => b === 4), `bar sums ${perBar}`);
       assert.equal(ex.events[0].rest, false, 'never starts with a rest');
       const notes = ex.events.filter(e => !e.rest);
-      if (ch.rhythmOnly) continue;
-      notes.forEach(e => assert.ok(allowed.has(`${e.clef}:${e.midi}`), `note ${e.clef}:${e.midi} not allowed`));
-      assert.equal(notes.at(-1).midi, 60, 'ends on middle C');
-      if (ch.id === 1) for (let i = 1; i < notes.length; i++) assert.ok(notes[i].midi !== notes[i - 1].midi || notes[i].clef !== notes[i - 1].clef, 'no immediate repeat');
-      if (ch.id === 2) for (let i = 1; i < notes.length; i++) assert.ok(Math.abs(dia(notes[i].midi) - dia(notes[i - 1].midi)) <= 1, 'steps only');
+      if (ch.mode === 'rhythm') continue;
+      notes.forEach(e => assert.ok(allowed.has(`${e.clef}:${e.midi}`), `ch ${ch.id}: note ${e.clef}:${e.midi} not allowed`));
+      const low = Math.min(...ch.items.filter(i => i.clef === notes.at(-1).clef).map(i => i.midi));
+      if (ch.mode === 'landmarks') assert.equal(notes.at(-1).midi, 60, 'landmarks end on middle C');
+      else assert.equal(notes.at(-1).midi, low, `ch ${ch.id} ends on the C of the hand position`);
+      if (ch.mode === 'alternate') assert.equal(notes.at(-1).clef, 'treble', 'ends in the right hand');
+      if (ch.mode === 'landmarks') for (let i = 1; i < notes.length; i++) assert.ok(notes[i].midi !== notes[i - 1].midi || notes[i].clef !== notes[i - 1].clef, 'no immediate repeat');
+      if (ch.mode === 'melody' || ch.mode === 'alternate') {
+        for (let i = 1; i < notes.length; i++) {
+          if (notes[i].clef !== notes[i - 1].clef) continue;   // hand change
+          assert.ok(Math.abs(dia(notes[i].midi) - dia(notes[i - 1].midi)) <= Math.max(1, ch.maxLeap), `ch ${ch.id}: leap too big`);
+        }
+      }
+      ex.events.filter(e => e.rest).forEach(e => assert.ok(e.clef, 'rests have a staff'));
     }
+  }
+});
+
+test('curriculum: every new note belongs to its chapter, one small step at a time', () => {
+  for (const ch of CHAPTERS.filter(c => c.items)) {
+    for (const n of ch.newNotes) assert.ok(ch.items.some(i => noteName(i.midi) === n), `${ch.name}: ${n}`);
+    assert.ok(ch.newNotes.length <= 3, `${ch.name} introduces at most 3 new notes`);
   }
 });
 
@@ -48,7 +63,7 @@ test('generator: same seed gives the same music, different seeds differ', () => 
 });
 
 test('generator: weak notes appear more often', () => {
-  const ch = CHAPTERS[1];
+  const ch = CHAPTERS[8];
   let plain = 0, weighted = 0;
   for (let s = 1; s <= 200; s++) {
     plain += generate(ch, { seed: s }).events.filter(e => e.midi === 53).length;
@@ -58,7 +73,7 @@ test('generator: weak notes appear more often', () => {
 });
 
 // ---- judge ----
-const ex = generate(CHAPTERS[2], { seed: 42, bpm: 80 });
+const ex = generate(CHAPTERS[3], { seed: 42, bpm: 80 });
 const notes = toTimedNotes(ex);
 function play(judge, presses) {
   const evs = [];
@@ -157,6 +172,23 @@ test('progress: step up, gate passes, chapter unlock, persistence', () => {
   assert.ok(st.chapter(0).done); assert.ok(st.unlocked(1));
   const again = new Store(st.storage);
   assert.ok(again.unlocked(1), 'saved and loaded');
+});
+
+test('progress: Play needs the lesson and a passed practice', () => {
+  const st = new Store(memStorage());
+  assert.ok(!st.canPlay(0)); st.lessonSeen(0); assert.ok(st.canPlay(0), 'Pulse has no practice step');
+  assert.ok(!st.canPlay(2)); st.lessonSeen(2); assert.ok(!st.canPlay(2));
+  assert.equal(st.applyPractice(2, 10, 14), false); assert.ok(!st.canPlay(2));
+  assert.equal(st.applyPractice(2, 13, 14), true); assert.ok(st.canPlay(2));
+});
+
+test('progress: old saves from the first curriculum restart chapter progress but keep notes', () => {
+  const m = memStorage();
+  m.setItem('noteReader.v1', JSON.stringify({ chapters: { 0: { done: true } }, notes: { 'treble:C4': { seen: 5, recent: [1], rts: [], last: 0 } }, settings: { onboarded: true } }));
+  const st = new Store(m);
+  assert.equal(st.chapter(0).done, false);
+  assert.equal(st.note('treble:C4').seen, 5);
+  assert.equal(st.state.settings.onboarded, true);
 });
 
 test('progress: comfortable never levels up; two bad runs lower tempo; test-out', () => {

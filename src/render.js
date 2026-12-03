@@ -1,6 +1,6 @@
 // Draws real notation on a canvas: staves, clefs, notes, rests, ledger lines and play feedback.
 // Spacing is engraved (based on note length), not proportional to time: rhythm is read from the symbols.
-import { staffPos, noteName, isBlack } from './music.js';
+import { staffPos, noteName, isBlack, defaultClef } from './music.js';
 
 export const COLORS = {
   paper: '#F7F3EA', ink: '#141414', done: '#9C9A94',
@@ -26,9 +26,9 @@ export class StaffView {
       const top = (H - 13 * this.SP) / 2;
       this.bottom = { treble: top + 4 * this.SP, bass: top + 13 * this.SP };
     } else {
-      this.SP = Math.min(24, H / 13);
+      this.SP = Math.min(26, H / 13);
       const mid = H / 2;
-      this.bottom = { treble: mid + 2 * this.SP, rhythm: mid };
+      this.bottom = { treble: mid + 2 * this.SP, bass: mid + 2 * this.SP, rhythm: mid };
     }
     this.U = this.SP * 4.4;                       // width of a quarter-note slot
     this.panel = this.SP * 4.2;                   // fixed clef area on the left
@@ -77,7 +77,7 @@ export class StaffView {
    * fx: per-note feedback, indexed like ex.events: {state:'hit'|'wrong'|'miss', timing, delta, played, at, name, short}
    * goldBars: Set of bar numbers played all-perfect.
    */
-  frame(beat, fx, goldBars, now) {
+  frame(beat, fx, goldBars, now, ghosts = []) {
     const g = this.g;
     g.fillStyle = COLORS.paper; g.fillRect(0, 0, this.W, this.H);
     const off = Math.round((this.playX - this.scrollX(beat)) * 2) / 2;
@@ -102,6 +102,7 @@ export class StaffView {
     });
     // playhead
     g.fillStyle = COLORS.playhead; g.fillRect(this.playX - 1.5, 0, 3, this.H);
+    this.drawGhosts(ghosts, this.playX, now);
     this.drawPanel();
   }
 
@@ -112,7 +113,28 @@ export class StaffView {
       for (let p = 0; p <= 8; p += 2) line(g, x0, this.y(p, clef), x1, this.y(p, clef));
     }
   }
-  clefs() { return this.kind === 'grand' ? ['treble', 'bass'] : this.kind === 'rhythm' ? ['rhythm'] : ['treble']; }
+  clefs() { return this.kind === 'grand' ? ['treble', 'bass'] : [this.kind]; }
+  /** Staff a played pitch is drawn on. */
+  clefFor(midi) { return this.kind === 'grand' ? defaultClef(midi) : this.kind; }
+
+  /**
+   * What you are playing right now: a see-through notehead on the staff, so you can see
+   * where your note is compared with the written one. ghosts: [{midi, at, up}] (up = release time)
+   */
+  drawGhosts(ghosts, x, now) {
+    if (this.kind === 'rhythm') return;
+    const g = this.g;
+    for (const gh of ghosts) {
+      const a = gh.up ? Math.max(0, 1 - (now - gh.up) / 250) : 1;
+      if (a <= 0) continue;
+      const clef = this.clefFor(gh.midi), pos = Math.max(-10, Math.min(18, staffPos(gh.midi, clef))), y = this.y(pos, clef);
+      g.globalAlpha = 0.55 * a;
+      this.ledgers(x, pos, clef, COLORS.correct);
+      this.head(x, y, 1, COLORS.correct);
+      if (isBlack(gh.midi)) this.sharp(x, y, COLORS.correct);
+      g.globalAlpha = 1;
+    }
+  }
   staffTop(clef) { return clef === 'rhythm' ? this.y(0, 'rhythm') - this.SP : this.y(8, clef); }
   staffBottom(clef) { return clef === 'rhythm' ? this.y(0, 'rhythm') + this.SP : this.y(0, clef); }
 
@@ -220,7 +242,7 @@ export class StaffView {
     g.fillText('♯', x - SP * 1.5, y);
   }
   drawRest(e, x) {
-    const g = this.g, SP = this.SP, clef = this.clefs()[0];
+    const g = this.g, SP = this.SP, clef = this.clefs().includes(e.clef) ? e.clef : this.clefs()[0];
     const mid = clef === 'rhythm' ? this.y(0, 'rhythm') : this.y(4, clef);
     g.fillStyle = COLORS.ink; g.strokeStyle = COLORS.ink;
     if (e.dur >= 4) g.fillRect(x - SP * 0.6, mid - SP, SP * 1.2, SP * 0.5);          // whole rest hangs from a line
@@ -241,8 +263,11 @@ export class StaffView {
   }
 
   // ---------- static single-note view (drills, onboarding, stats) ----------
-  /** notes: [{midi, clef, dur?, f?, x?}] drawn at fixed positions. */
-  still(notes, now = performance.now()) {
+  /**
+   * notes: [{midi, clef, dur?, rest?, f?, x?, color?, label?, ring?}] drawn at fixed positions.
+   * ghosts: what you play, drawn at ghostX (default: right of the last note).
+   */
+  still(notes, now = performance.now(), ghosts = [], ghostX = null) {
     const g = this.g;
     g.fillStyle = COLORS.paper; g.fillRect(0, 0, this.W, this.H);
     this.drawStaffLines(0, this.W);
@@ -252,9 +277,23 @@ export class StaffView {
     const n = notes.length, x0 = this.panel + this.SP * 3, span = this.W - x0 - this.SP * 3;
     notes.forEach((nt, i) => {
       const x = nt.x ?? (n === 1 ? x0 + span / 2 : x0 + (span * i) / Math.max(1, n - 1));
-      this.drawEvent({ midi: nt.midi, clef: nt.clef, dur: nt.dur ?? 1, rest: false }, x, nt.f, now);
-      if (nt.color) { this.head(x, this.y(staffPos(nt.midi, nt.clef), nt.clef), 1, nt.color); }
+      this.drawEvent({ midi: nt.midi, clef: nt.clef, dur: nt.dur ?? 1, rest: !!nt.rest }, x, nt.f, now);
+      if (nt.rest) { if (nt.label) this.label(x, nt.label, this.clefs()[0]); return; }
+      const y = this.clefs().includes(nt.clef) ? this.y(nt.clef === 'rhythm' ? 0 : staffPos(nt.midi, nt.clef), nt.clef) : 0;
+      if (nt.color) this.head(x, y, nt.dur ?? 1, nt.color);
+      if (nt.ring) ring(g, x, y, this.SP * 1.2, nt.ring, false);
+      if (nt.label) this.label(x, nt.label, nt.clef);
+      nt._x = x;
     });
+    if (ghosts.length) {
+      const last = notes.at(-1)?._x;
+      this.drawGhosts(ghosts, ghostX ?? (last != null ? Math.min(this.W - this.SP * 2, last + this.SP * 3) : this.W / 2), now);
+    }
+  }
+  label(x, text, clef) {
+    const g = this.g; g.fillStyle = '#4a4740'; g.font = `600 ${Math.max(13, this.SP * 0.85)}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'top';
+    const bottom = this.kind === 'grand' ? this.staffBottom('bass') : this.staffBottom(clef === 'rhythm' ? 'rhythm' : clef);
+    g.fillText(text, x, Math.min(this.H - this.SP * 1.4, bottom + this.SP * 2.4));
   }
 }
 

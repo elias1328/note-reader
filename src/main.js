@@ -1,5 +1,5 @@
 // App shell: screens, navigation and keyboard/MIDI menu control.
-import { CHAPTERS, tempoFor } from './chapters.js';
+import { CHAPTERS, tempoFor, PRACTICE_PASS } from './chapters.js';
 import { Store } from './stats.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
@@ -7,7 +7,10 @@ import { StaffView, COLORS } from './render.js';
 import { itemKey, fromName, noteName as noteLabel } from './music.js';
 import { startRun } from './run.js';
 import { startDrill } from './drill.js';
-import { startOnboarding } from './onboard.js';
+import { startOnboarding, startTutorial } from './onboard.js';
+import { runLesson, LESSONS } from './lessons.js';
+import { startPractice } from './practice.js';
+import { startFreePlay } from './freeplay.js';
 import { INSTRUMENTS } from './instruments.js';
 import { listSets, importSamples, loadSet, deleteSet } from './samples.js';
 
@@ -59,16 +62,23 @@ function map() {
   const cards = CHAPTERS.map(ch => {
     const st = store.chapter(ch.id), open = store.unlocked(ch.id);
     const steps = ch.tempos.map((t, i) => `<span class="${st.done || i < st.step ? 'passed' : i === st.step ? 'current' : ''}">${t}</span>`).join('<i>→</i>');
-    const status = st.done ? '<span class="badge done">Complete</span>' : open ? `<span class="badge">Tempo ${steps}${st.step === ch.tempos.length - 1 ? ` · gate ${st.topPasses}/3` : ''}</span>` : '<span class="badge locked">Locked: finish the chapter before, or test out</span>';
+    const status = st.done ? '<span class="badge done">Complete</span>' : open && !st.lessonDone ? '<span class="badge">Start with the lesson</span>' : open && !store.canPlay(ch.id) ? '<span class="badge">Next: practice</span>' : open ? `<span class="badge">Tempo ${steps}${st.step === ch.tempos.length - 1 ? ` · gate ${st.topPasses}/3` : ''}</span>` : '<span class="badge locked">Locked: finish the chapter before, or test out</span>';
     const focus = open && !st.done && !CHAPTERS.slice(0, ch.id).some(c => store.unlocked(c.id) && !store.chapter(c.id).done) ? ' data-focus' : '';
     return `<button class="chapter ${open ? '' : 'locked'}" data-ch="${ch.id}"${focus}><div class="num">${ch.id}</div><div><h3>${ch.name}</h3><p>${ch.goal}</p>${status}</div></button>`;
   }).join('');
-  show(`<header><h1>Note Reader</h1>${inputChip()}<span class="grow"></span><button class="secondary" id="stats">Stats</button><button class="secondary" id="settings">Settings</button></header>
-    <main class="map"><p class="intro">Phase 1: chapters 0–2. More chapters (bass clef, both hands, keys, real songs) come in the next phases.</p>${cards}</main>${footer()}`);
+  show(`<header><h1>Note Reader</h1>${inputChip()}<span class="grow"></span><button class="secondary" id="tut">Tutorial</button><button class="secondary" id="free">Free play</button><button class="secondary" id="stats">Stats</button><button class="secondary" id="settings">Settings</button></header>
+    <main class="map"><p class="intro">Each chapter has three steps: <b>1. Lesson</b> (what is new), <b>2. Practice</b> (the music waits for you) and <b>3. Play</b> (with the beat). The tutorial and free play are always here: use them as often as you like.</p>${cards}</main>${footer()}`);
   root.querySelectorAll('.chapter').forEach(b => (b.onclick = () => chapter(CHAPTERS[+b.dataset.ch])));
+  root.querySelector('#tut').onclick = () => tutorial();
+  root.querySelector('#free').onclick = () => freePlay();
   root.querySelector('#stats').onclick = stats;
   root.querySelector('#settings').onclick = settings;
 }
+
+// ---------- tutorial / free play (replayable any time) ----------
+function route(choice) { if (choice === 'free') freePlay(); else map(); }
+function tutorial() { show('', { menu: false }); startTutorial({ root, app, onDone: route }); }
+function freePlay(back = map) { show('', { menu: false }); startFreePlay({ root, app, onEnd: () => back() }); }
 
 // ---------- chapter ----------
 function chapter(ch, note = '') {
@@ -76,28 +86,38 @@ function chapter(ch, note = '') {
   const mk = d => tempoFor(ch, st.step, d);
   const hist = store.state.history.filter(h => h.chapter === ch.id).slice(-5).reverse()
     .map(h => `<li>${h.grade} · ${Math.round(h.accuracy)}% · ${h.bpm} BPM · ${h.mode}${h.passed ? ' ✓' : ''}</li>`).join('');
+  const hasPractice = ch.practice !== false, canPlay = store.canPlay(ch.id);
+  const stepCls = (done, cur) => `step${done ? ' done' : ''}${cur ? ' current' : ''}`;
+  const nextStep = !st.lessonDone ? 1 : !canPlay ? 2 : 3;
   show(`<header><button class="secondary" id="back">← Chapters</button><h1>${ch.id}. ${ch.name}</h1><span class="grow"></span>${inputChip()}</header>
     <main class="chapterpage">
       ${note ? `<div class="note">${note}</div>` : ''}
       <p class="goal">${ch.goal}</p>
-      <div class="learn"><b>What to know:</b> ${ch.learn}</div>
       ${ch.items ? '<div class="stage preview"><canvas id="cv"></canvas></div><p class="legend">Your notes: <span class="k new">grey = new</span> <span class="k learning">black = learning</span> <span class="k fluent">blue = fluent (fast and accurate)</span></p>' : ''}
       ${open ? `
-      <h2>Sight-reading run <small>fresh music every time · ${ch.bars} bars</small></h2>
-      <div class="row">
-        <button id="comfortable" class="secondary">Comfortable · ${mk('comfortable')} BPM</button>
-        <button id="stretch" data-focus>Stretch · ${mk('stretch')} BPM <small>recommended</small></button>
-        <button id="push" class="secondary">Push me · ${mk('push')} BPM <small>can fail</small></button>
-      </div>
-      <p class="small">Stretch or Push at grade A (92%+) raises your tempo step. At the top step, 3 gate passes in a row (95% correct notes, 90% on time) complete the chapter. Comfortable never levels up.</p>
-      ${ch.items ? `<h2>Learn the notes <small>no clock, one note at a time</small></h2><div class="row"><button id="drill" class="secondary">Note drill · 20 notes</button></div>` : ''}
+      <div class="${stepCls(st.lessonDone, nextStep === 1)}"><h2><span class="n">1</span> Lesson <small>what is new, explained, and you try it</small></h2>
+        <div class="row"><button id="lesson" class="${nextStep === 1 ? '' : 'secondary'}"${nextStep === 1 ? ' data-focus' : ''}>${st.lessonDone ? 'Lesson again' : 'Start the lesson'}</button></div></div>
+      ${hasPractice ? `<div class="${stepCls(st.practiceDone || st.done, nextStep === 2)}"><h2><span class="n">2</span> Practice <small>real music, but it waits for every note · no clock</small></h2>
+        <div class="row"><button id="practice" class="${nextStep === 2 ? '' : 'secondary'}"${nextStep === 2 ? ' data-focus' : ''} ${st.lessonDone || st.done ? '' : 'disabled'}>Practice · 4 bars</button>
+        ${ch.items ? '<button id="drill" class="secondary">Note drill · one note at a time</button>' : ''}</div>
+        <p class="small">${st.practiceDone || st.done ? 'Passed. Come back any time.' : `Get ${Math.round(100 * PRACTICE_PASS)}% right on the first try to unlock Play. Repeat it as often as you like.`}</p></div>` : ''}
+      <div class="${stepCls(st.done, nextStep === 3)}"><h2><span class="n">${hasPractice ? 3 : 2}</span> Play <small>with the beat · fresh music every time · ${ch.bars} bars</small></h2>
+        ${canPlay ? `<div class="row">
+          <button id="comfortable" class="secondary">Comfortable · ${mk('comfortable')} BPM</button>
+          <button id="stretch"${nextStep === 3 ? ' data-focus' : ''}>Stretch · ${mk('stretch')} BPM <small>recommended</small></button>
+          <button id="push" class="secondary">Push me · ${mk('push')} BPM <small>can fail</small></button>
+        </div>
+        <p class="small">Stretch or Push at grade A (92%+) raises your tempo step. At the top step, 3 gate passes in a row (95% correct notes, 90% on time) complete the chapter. Comfortable never levels up.</p>`
+        : `<p class="small">Unlocks after the ${hasPractice ? 'practice' : 'lesson'}.</p>`}</div>
       ${st.done ? '' : `<h2>Already know this?</h2><div class="row"><button id="testout" class="secondary">Test out · ${ch.tempos.at(-1)} BPM, can fail</button></div>`}
-      ` : `<p class="warn">Locked. Finish chapter ${ch.id - 1} first, or test out:</p><div class="row"><button id="testout">Test out · ${ch.tempos.at(-1)} BPM</button></div>`}
+      ` : `<p class="warn">Locked. Finish chapter ${ch.id - 1} first, or test out:</p><div class="row"><button id="lesson" class="secondary">Read the lesson</button><button id="testout">Test out · ${ch.tempos.at(-1)} BPM</button></div>`}
       ${hist ? `<h2>Recent runs</h2><ul class="hist">${hist}</ul>` : ''}
     </main>${footer()}`, { keys: { Escape: map } });
   root.querySelector('#back').onclick = map;
   for (const m of ['comfortable', 'stretch', 'push', 'testout']) { const b = root.querySelector('#' + m); if (b) b.onclick = () => run(ch, m); }
   const d = root.querySelector('#drill'); if (d) d.onclick = () => drill(ch, ch.items, 20, 'Note drill');
+  const l = root.querySelector('#lesson'); if (l) l.onclick = () => lesson(ch);
+  const p = root.querySelector('#practice'); if (p) p.onclick = () => practice(ch);
   if (ch.items) {
     const v = new StaffView(root.querySelector('#cv'), ch.staff);
     v.still(ch.items.map(it => {
@@ -105,6 +125,46 @@ function chapter(ch, note = '') {
       return { midi: it.midi, clef: it.clef, color: m === 'fluent' ? COLORS.correct : m === 'learning' ? COLORS.ink : '#B9B5AC' };
     }));
   }
+}
+
+// ---------- lesson / practice ----------
+function lesson(ch) {
+  show('', { menu: false });
+  const next = ch.practice === false ? { id: 'play', label: 'Play it with the beat' } : { id: 'practice', label: 'Practice it (no clock)' };
+  runLesson({
+    root, app, lesson: LESSONS[ch.id],
+    finalButtons: [next, { id: 'again', label: 'Lesson again' }, { id: 'chapter', label: 'Chapter' }],
+    onDone: choice => {
+      if (choice !== 'quit') store.lessonSeen(ch.id);
+      if (choice === 'again') lesson(ch);
+      else if (choice === 'practice') practice(ch);
+      else if (choice === 'play') run(ch, 'stretch');
+      else chapter(ch);
+    },
+  });
+}
+function practice(ch) {
+  if (!ready()) return;
+  show('', { menu: false });
+  startPractice({ root, ch, app, onEnd: res => (res.aborted ? chapter(ch) : practiceResults(ch, res)) });
+}
+function practiceResults(ch, r) {
+  const unlocked = store.canPlay(ch.id);
+  show(`<main class="results">
+      <div class="grade ${r.passed ? 'gS' : 'gC'}">${r.firstRight}/${r.total}</div>
+      <p class="big">${r.passed ? 'Passed! Play (with the beat) is unlocked.' : `Right on the first try. You need ${r.need} to pass: practise again with new music.`}</p>
+      <p class="small">Practice never runs out: repeat it as long as you like, even after it is passed.</p>
+      <div class="row">
+        <button id="again"${r.passed ? ' class="secondary"' : ' data-focus'}>Practice again <small>R</small></button>
+        ${unlocked ? `<button id="play"${r.passed ? ' data-focus' : ' class="secondary"'}>Play with the beat</button>` : ''}
+        <button id="les" class="secondary">Lesson again</button>
+        <button id="back" class="secondary">Chapter <small>Esc</small></button>
+      </div>
+    </main>${footer()}`, { keys: { r: () => practice(ch), R: () => practice(ch), Escape: () => chapter(ch) } });
+  root.querySelector('#again').onclick = () => practice(ch);
+  root.querySelector('#play')?.addEventListener('click', () => run(ch, 'stretch'));
+  root.querySelector('#les').onclick = () => lesson(ch);
+  root.querySelector('#back').onclick = () => chapter(ch);
 }
 
 // ---------- run / drill ----------
@@ -151,7 +211,7 @@ function results(ch, r) {
   const pts = root.querySelector('#pts'), target = r.scorer.points, t0 = performance.now();
   const up = () => { const k = Math.min(1, (performance.now() - t0) / 900); pts.textContent = Math.round(target * k * (2 - k)); if (k < 1) requestAnimationFrame(up); };
   requestAnimationFrame(up);
-  if (troubleItems.length) new StaffView(root.querySelector('#cv'), troubleItems.some(t => t.clef === 'bass') ? 'grand' : ch.staff === 'rhythm' ? 'treble' : ch.staff).still(troubleItems);
+  if (troubleItems.length) new StaffView(root.querySelector('#cv'), new Set(troubleItems.map(t => t.clef)).size > 1 ? 'grand' : troubleItems[0].clef).still(troubleItems);
   root.querySelector('#rec').onclick = () => (troubleItems.length ? drill(ch, troubleItems, 12, 'Flash drill: trouble notes') : run(ch, r.mode));
   root.querySelector('#retry').onclick = () => run(ch, r.mode);
   root.querySelector('#back').onclick = () => chapter(ch);
@@ -237,6 +297,8 @@ async function settings() {
       </div>
       <p class="status" id="imp"></p>
       ${sets.length ? `<ul class="sets">${sets.map(n => `<li>${esc(n)} <button class="link" data-del="${esc(n)}">remove</button></li>`).join('')}</ul>` : ''}
+      <h2>Help</h2>
+      <label><input type="checkbox" id="hints" ${S.keyHints !== false ? 'checked' : ''}> Show the starting key and brand-new notes in gold on the keyboard (they fade by themselves once you know a note)</label>
       <h2>Timing offset</h2>
       <p class="small">If the game says you are always late (or early) while you feel on the beat, adjust this. Positive = the game expects you later. Full calibration comes in Phase 2.</p>
       <label>Offset <input type="range" id="lat" min="-80" max="150" step="5" value="${S.latencyMs}"> <span id="latv">${S.latencyMs} ms</span></label>
@@ -278,7 +340,8 @@ async function settings() {
     a.download = `note-reader-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
   };
   $('import').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { store.import(await f.text()); alert('Backup restored.'); map(); } catch { alert('That file is not a valid backup.'); } };
-  $('tutorial').onclick = () => { show('', { menu: false }); startOnboarding({ root, app, onDone: map }); };
+  $('tutorial').onclick = tutorial;
+  $('hints').onchange = e => { S.keyHints = e.target.checked; store.save(); };
   $('reset').onclick = () => { if (confirm('Delete all progress and statistics? This cannot be undone (unless you downloaded a backup).')) { store.reset(); location.reload(); } };
 }
 
@@ -289,7 +352,7 @@ async function boot() {
   if (S.input === 'midi' && input.midiSupported) {
     try { await input.connectMidi(() => { if (app.menu && root.querySelector('.chip')) root.querySelectorAll('.chip').forEach(c => (c.outerHTML = inputChip())); }); } catch { /* permission not granted yet */ }
   }
-  if (!S.onboarded) { show('', { menu: false }); startOnboarding({ root, app, onDone: map }); }
+  if (!S.onboarded) { show('', { menu: false }); startOnboarding({ root, app, onDone: route }); }
   else map();
 }
 boot();

@@ -139,9 +139,9 @@ export const LESSONS = {
           3. Melody goes high (G to high C)? Move your hand so <b>1 is on F</b> (F G A B C = 1 2 3 4 5).<br>
           4. Moving through in one run? <b>Thumb under</b> going up, <b>3 over</b> going down.</p>
           <p>Printed music often writes small finger numbers above the notes. When it does, follow them.</p>` },
-      { title: 'Read the octave', text: `<p>All of them, from high C down to middle C.</p>`,
+      { title: 'Read the octave', text: `<p>All of them, from high C down to middle C. This time there are no gold keys: <b>read</b> each note. The numbers are your fingers (the same as on the card before).</p>`,
         staff: { kind: 'treble', notes: [] },
-        task: { type: 'play', seq: ['C5', 'B4', 'A4', 'G4', 'F4', 'E4', 'D4', 'C4'].map(x => tr(x)), say: 'Read and play.' } },
+        task: { type: 'play', seq: [['C5', 5], ['B4', 4], ['A4', 3], ['G4', 2], ['F4', 1], ['E4', 3], ['D4', 2], ['C4', 1]].map(([n, f]) => tr(n, { label: String(f) })), say: 'Read and play: 5 4 3 2 1, cross 3 over, 3 2 1.' } },
     ],
   },
   5: {

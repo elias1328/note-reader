@@ -4,11 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Note Reader</title>
-<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="app"><main class="map"><p>Loading…</p></main></div>
 <noscript>This game needs JavaScript.</noscript>
-<script type="module" src="src/main.js"></script>
+<script type="module">
+// Make sure an update is never half-loaded from the browser cache: check every file with the server first
+// (unchanged files answer "not modified", so this is quick), then start the game.
+const FILES = ['assist', 'audio', 'chapters', 'drill', 'freeplay', 'generator', 'input', 'instruments', 'judge', 'keyboard', 'lessons',
+  'main', 'music', 'onboard', 'pitch', 'practice', 'render', 'rng', 'run', 'samples', 'score', 'stats'].map(f => `src/${f}.js`);
+await Promise.all(['style.css', ...FILES].map(f => fetch(f, { cache: 'no-cache' }).catch(() => {})));
+const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'style.css';
+document.head.appendChild(css);
+await new Promise(r => { css.onload = css.onerror = r; });
+import('./src/main.js');
+</script>
 </body>
 </html>

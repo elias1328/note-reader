@@ -213,3 +213,11 @@ test('note mastery: new -> learning -> fluent', () => {
   st.recordNote(k, false, null, 'A4', 'G4');
   assert.deepEqual(st.topConfusions(1), [['G4>A4', 1]]);
 });
+
+test('index.html refreshes every module (so updates never half-load)', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const listed = [...html.match(/const FILES = \[([^\]]*)\]/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]).sort();
+  const actual = readdirSync(new URL('../src/', import.meta.url)).filter(f => f.endsWith('.js')).map(f => f.slice(0, -3)).sort();
+  assert.deepEqual(listed, actual);
+});

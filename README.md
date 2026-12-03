@@ -9,11 +9,12 @@ A rhythm game that teaches you to **read sheet music**, not to memorise songs. S
 - Each chapter: **1. Lesson** (explains what is new, then you try it) → **2. Practice** (the music waits for every note) → **3. Play** (with the beat)
 - An on-screen keyboard that always shows what you play; the starting key and brand-new notes glow gold and fade as you learn them (can be turned off in Settings)
 - Endless Note drill: pick any notes you have been taught (they unlock with the lessons), no clock, stop whenever you like
+- Endless Practice: flowing music that never ends, from a chapter or from notes you pick, with a live pace (notes per minute) so you can read faster and faster
 - Freshly generated music every run, on a scrolling staff with real notation
 - Timing judgement, grades, flow streak, Nerve and failing
 - Note drills
 - Results with trouble notes and misreads
-- **Levels and XP** (from reading correctly, never from time spent), 32 achievements, and a "road to sight-reading" that shows how far along the whole plan you are
+- **Levels and XP** (from reading correctly, never from time spent), 34 achievements, and a "road to sight-reading" that shows how far along the whole plan you are
 - **Stats dashboard:** a practice calendar, reading map (every note on the grand staff, coloured by mastery), the last 30 days, reading speed per note, an early/late timing histogram, a misread grid, your runs with grade bands, reading speed per week, fastest tempo per chapter, a keyboard heatmap, a practice clock, personal records and a table of every note. Hover any chart for details.
 - Backup and restore
 

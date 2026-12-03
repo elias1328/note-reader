@@ -211,3 +211,5 @@ main.stats { max-width: 1180px; }
 .tablev { background: var(--panel); border-radius: 14px; padding: 12px 20px; } .tablev summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 560px) { .dash .grid { grid-template-columns: 1fr; } .xprow { grid-template-columns: 110px 1fr 50px; } }
 @media (prefers-reduced-motion: reduce) { .viz.road .pulse, .lvup { animation: none; } }
+
+.rec-new { color: var(--gold); font-weight: 700; margin-left: 4px; }

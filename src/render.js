@@ -31,7 +31,7 @@ export class StaffView {
       this.bottom = { treble: mid + 2 * this.SP, bass: mid + 2 * this.SP, rhythm: mid };
     }
     this.U = this.SP * 3.8;                       // width of one beat (constant: the scroll speed never changes)
-    this.panel = this.SP * 4.2;                   // fixed clef area on the left
+    this.panel = this.SP * (this.kind === 'grand' ? 4.8 : 4.2);   // fixed clef area on the left (the grand staff's clefs sit further in, after the brace)
     this.playX = Math.max(this.panel + this.SP * 3, this.W * 0.28);
     if (this.ex) this.layout(this.ex);
   }
@@ -141,11 +141,12 @@ export class StaffView {
   /** Fixed left panel with clefs (notes scroll underneath it). */
   drawPanel() {
     const g = this.g, SP = this.SP;
-    const grad = g.createLinearGradient(this.panel, 0, this.panel + 24, 0);
+    const fade = SP * 1.5;   // notes that have been played fade out before they reach the clef
+    const grad = g.createLinearGradient(this.panel, 0, this.panel + fade, 0);
     grad.addColorStop(0, COLORS.paper); grad.addColorStop(1, 'rgba(247,243,234,0)');
     g.fillStyle = COLORS.paper; g.fillRect(0, 0, this.panel, this.H);
-    g.fillStyle = grad; g.fillRect(this.panel, 0, 24, this.H);
-    this.drawStaffLines(0, this.panel + 24);
+    g.fillStyle = grad; g.fillRect(this.panel, 0, fade, this.H);
+    this.drawStaffLines(0, this.panel + fade);
     g.strokeStyle = COLORS.ink; g.lineWidth = 1.3;
     if (this.kind === 'grand') this.system();
     this.drawClefs(this.kind === 'grand' ? SP * 1.6 : SP * 1.3);

@@ -361,3 +361,36 @@ test('progress: chapter progress runs 0..1 through lesson, practice, tempo steps
   assert.equal(a, 0); assert.ok(b > a && c > b && c < 1);
   assert.equal(chapterProgress(ch, { ...base, done: true }), 1);
 });
+
+// ---------- endless practice ----------
+import { appendEx, dropBars, bestPace } from '../src/practice.js';
+
+test('endless practice: open pieces flow on, join and trim cleanly', () => {
+  for (const ch of CHAPTERS.filter(c => c.items)) {
+    for (let seed = 1; seed <= 200; seed++) {
+      const a = generate(ch, { seed, bars: 4, open: true });
+      const lastA = a.events.filter(e => !e.rest).at(-1).midi;
+      const b = generate(ch, { seed: seed + 999, bars: 4, open: true, from: lastA });
+      assert.ok(b.events.every(e => e.rest || ch.items.some(it => it.midi === e.midi && it.clef === e.clef)), 'only taught notes');
+      if (ch.mode === 'melody') {   // carries on from the previous note: within one leap of it
+        const pool = ch.items.map(it => it.midi).sort((x, y) => x - y);
+        const firstB = b.events.find(e => !e.rest).midi;
+        assert.ok(Math.abs(pool.indexOf(firstB) - pool.indexOf(lastA)) <= (ch.maxLeap ?? 1), `${ch.name} seed ${seed}: jump between pieces`);
+      }
+      const ab = appendEx(a, b);
+      assert.equal(ab.bars, 8); assert.equal(ab.totalBeats, a.totalBeats + b.totalBeats);
+      ab.events.forEach((e, i) => i && assert.ok(e.beat >= ab.events[i - 1].beat + ab.events[i - 1].dur - 1e-9));
+      const d = dropBars(ab, 4);
+      assert.equal(d.ex.bars, 4); assert.equal(d.events, a.events.length); assert.equal(d.beats, a.totalBeats);
+      assert.deepEqual(d.ex.events.map(e => [e.beat, e.midi, e.bar]), b.events.map(e => [e.beat, e.midi, e.bar]));
+    }
+  }
+  // a closed (normal) exercise still ends on a whole note
+  assert.equal(generate(CHAPTERS[2], { seed: 5, bars: 4 }).events.at(-1).dur, 4);
+});
+
+test('endless practice: best pace over 20 notes', () => {
+  const t = [0]; for (let i = 1; i <= 40; i++) t.push(t.at(-1) + (i <= 20 ? 1000 : 500));   // 60/min, then 120/min
+  assert.equal(Math.round(bestPace(t)), 120);
+  assert.equal(bestPace([0, 1000, 2000]), null);
+});

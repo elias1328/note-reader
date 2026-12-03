@@ -401,7 +401,9 @@ function records(store, p) {
     ['♫', 'Most notes in a day', notesDay ? nf(notesDay[1]) : '–', notesDay ? `<small>${fmtDay(notesDay[0])}</small>` : ''],
     ['◷', 'Longest day', timeDay ? fmtTime(timeDay[1]) : '–', timeDay ? `<small>${fmtDay(timeDay[0])}</small>` : ''],
     ['☀', 'Days in a row', p.s.bestDayRun || '–', ''],
-    ['⚡', 'Reading speed', r.readingSpeed ? `${r.readingSpeed.value} notes/min` : '–', when(r.readingSpeed)],
+    ['⚡', 'Reading speed (runs)', r.readingSpeed ? `${r.readingSpeed.value} notes/min` : '–', when(r.readingSpeed)],
+    ['»', 'Practice pace (20 notes)', r.practicePace ? `${r.practicePace.value} notes/min` : '–', when(r.practicePace)],
+    ['∞', 'Longest endless practice', r.longestPractice ? `${r.longestPractice.value} notes` : '–', when(r.longestPractice)],
   ];
   return `<div class="records">${items.map(([i, l, v, w]) => `<div class="rec"><span class="ri">${i}</span><div><div class="rl">${l}</div><div class="rv">${v} ${w}</div></div></div>`).join('')}</div>`;
 }

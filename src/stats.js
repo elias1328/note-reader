@@ -91,6 +91,15 @@ export class Store {
     if (total >= 20 && correct / total >= 0.9) record(tr, 'fastestDrill', medianRt, { lower: true });
     this.save();
   }
+  /** A finished endless practice: pace and length records. */
+  recordPracticeRun({ total, best, applied }) {
+    const tr = this.state.track;
+    if (!applied) trackActivity(tr, 'practices');
+    const isRecord = best != null && record(tr, 'practicePace', Math.round(best));
+    record(tr, 'longestPractice', total);
+    this.save();
+    return isRecord;
+  }
   topConfusions(limit = 3) {
     return Object.entries(this.state.confusions).sort((a, b) => b[1] - a[1]).slice(0, limit);
   }

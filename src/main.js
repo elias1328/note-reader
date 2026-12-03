@@ -119,6 +119,7 @@ function chapter(ch, note = '') {
         <div class="row"><button id="lesson" class="${nextStep === 1 ? '' : 'secondary'}"${nextStep === 1 ? ' data-focus' : ''}>${st.lessonDone ? 'Lesson again' : 'Start the lesson'}</button></div></div>
       ${hasPractice ? `<div class="${stepCls(st.practiceDone || st.done, nextStep === 2)}"><h2><span class="n">2</span> Practice <small>real music, but it waits for every note · no clock</small></h2>
         <div class="row"><button id="practice" class="${nextStep === 2 ? '' : 'secondary'}"${nextStep === 2 ? ' data-focus' : ''} ${st.lessonDone || st.done ? '' : 'disabled'}>Practice · 4 bars</button>
+        <button id="pendless" class="secondary" ${st.lessonDone || st.done ? '' : 'disabled'}>Practice · endless <small>go faster and faster</small></button>
         ${ch.items ? '<button id="drill" class="secondary">Note drill · one note at a time</button>' : ''}</div>
         <p class="small">${st.practiceDone || st.done ? 'Passed. Come back any time.' : `Get ${Math.round(100 * PRACTICE_PASS)}% right on the first try to unlock Play. Repeat it as often as you like.`}</p></div>` : ''}
       <div class="${stepCls(st.done, nextStep === 3)}"><h2><span class="n">${hasPractice ? 3 : 2}</span> Play <small>with the beat · fresh music every time · ${ch.bars} bars</small></h2>
@@ -138,6 +139,7 @@ function chapter(ch, note = '') {
   const d = root.querySelector('#drill'); if (d) d.onclick = () => drill(ch, ch.items, 20, 'Note drill');
   const l = root.querySelector('#lesson'); if (l) l.onclick = () => lesson(ch);
   const p = root.querySelector('#practice'); if (p) p.onclick = () => practice(ch);
+  const pe = root.querySelector('#pendless'); if (pe) pe.onclick = () => endlessPractice(ch);
   if (ch.items) {
     const v = new StaffView(root.querySelector('#cv'), ch.staff);
     v.still(ch.items.map(it => {
@@ -167,6 +169,41 @@ function practice(ch) {
   if (!ready()) return;
   show('', { menu: false });
   startPractice({ root, ch, app, onEnd: res => (res.aborted ? chapter(ch) : practiceResults(ch, res)) });
+}
+/** Endless practice: flowing music that never ends. nav = { again, back, backLabel } when not from a chapter. */
+function endlessPractice(ch, nav = null) {
+  if (!ready()) return;
+  show('', { menu: false });
+  const back = nav?.back ?? (() => chapter(ch));
+  startPractice({ root, ch, app, endless: true, title: nav?.title,
+    onEnd: res => (res.aborted ? back() : endlessPracticeResults(ch, res, { again: () => endlessPractice(ch, nav), back, backLabel: nav?.backLabel ?? 'Chapter' })) });
+}
+function endlessPracticeResults(ch, r, nav) {
+  const pct = r.total ? Math.round((100 * r.firstRight) / r.total) : 0;
+  const isRecord = r.isRecord;
+  show(`<main class="results">
+      <div class="grade gS">${r.total}</div>
+      <p class="big">notes read · ${pct}% right on the first try</p>
+      <p class="small">${r.avg ? `Average pace <b>${Math.round(r.avg)}</b> notes/min` : ''}${r.best ? ` · best stretch of 20 notes: <b>${Math.round(r.best)}</b> notes/min${isRecord ? ' <span class="rec-new">new record!</span>' : ''}` : ''}</p>
+      ${r.passed ? '<div class="note">This also passed the Practice: Play (with the beat) is unlocked.</div>' : ''}
+      ${celebrate()}
+      ${paceChart(r.blocks)}
+      ${perNote({ perNote: r.perNote }, { speed: false })}
+      <div class="row"><button id="again" data-focus>Again <small>R</small></button><button id="back" class="secondary">${nav.backLabel} <small>Esc</small></button></div>
+    </main>${footer()}`, { keys: { r: nav.again, R: nav.again, Escape: nav.back } });
+  root.querySelector('#again').onclick = nav.again;
+  root.querySelector('#back').onclick = nav.back;
+}
+/** Pace per 10 notes through the session: watch it climb. */
+function paceChart(blocks) {
+  if (!blocks || blocks.length < 2) return '';
+  const W = 520, H = 120, L = 34, R = 10, top = Math.max(60, Math.ceil(Math.max(...blocks) / 20) * 20);
+  const xs = i => L + ((W - L - R) * i) / (blocks.length - 1), ys = v => 8 + H - (H * v) / top;
+  const grid = [0, top / 2, top].map(v => `<line x1="${L}" x2="${W - R}" y1="${ys(v)}" y2="${ys(v)}" stroke="${v ? '#30353b' : '#474c52'}"/><text x="${L - 6}" y="${ys(v) + 4}" text-anchor="end" font-size="10" fill="#9A978F">${v}</text>`).join('');
+  const line = `<path d="${blocks.map((v, i) => `${i ? 'L' : 'M'}${xs(i).toFixed(1)},${ys(v).toFixed(1)}`).join('')}" fill="none" stroke="#338ced" stroke-width="2" stroke-linejoin="round"/>`;
+  const dots = blocks.map((v, i) => `<circle cx="${xs(i)}" cy="${ys(v)}" r="4" fill="#338ced" stroke="#15171A" stroke-width="2"><title>Notes ${i * 10 + 1}–${i * 10 + 10}: ${Math.round(v)} notes/min</title></circle>`).join('');
+  return `<h2>Your pace <small>notes per minute, every 10 notes</small></h2><svg class="viz pace" viewBox="0 0 ${W} ${H + 26}" style="max-width:${W}px;margin:0 auto" role="img" aria-label="Pace per 10 notes">${grid}${line}${dots}
+    <text x="${L}" y="${H + 24}" font-size="10" fill="#9A978F">start</text><text x="${W - R}" y="${H + 24}" text-anchor="end" font-size="10" fill="#9A978F">end</text></svg>`;
 }
 function practiceResults(ch, r) {
   const unlocked = store.canPlay(ch.id);
@@ -227,7 +264,8 @@ function drillSetup() {
           <button class="secondary" id="none">Clear</button>
         </div>
         <label><input type="checkbox" id="weighted" ${S.drillWeighted ? 'checked' : ''}> Show my weak notes more often (recommended)</label>
-        <div class="row"><button id="go" ${picked.size ? 'data-focus' : 'disabled'}>Start · ${picked.size} note${picked.size === 1 ? '' : 's'}</button></div>
+        <div class="row"><button id="go" ${picked.size ? 'data-focus' : 'disabled'}>Drill · one note at a time <small>${picked.size} note${picked.size === 1 ? '' : 's'}</small></button>
+          <button id="flow" class="secondary" ${picked.size > 1 ? '' : 'disabled'}>Endless practice · flowing music <small>faster reading</small></button></div>
         ${picked.size === 1 ? '<p class="small">Tip: with one note there is nothing to tell apart. Add a neighbour or two.</p>' : ''}
       </main>${footer()}`, { keys: { Escape: map } });
     const $ = id => root.querySelector('#' + id);
@@ -238,9 +276,17 @@ function drillSetup() {
     $('weak').onclick = () => { picked = new Set([...open].sort((a, b) => store.weakness(b) - store.weakness(a)).slice(0, 5)); save(); draw(); };
     $('weighted').onchange = e => { S.drillWeighted = e.target.checked; store.save(); };
     $('go').onclick = () => endlessDrill(pool.filter(n => picked.has(n.key)));
+    $('flow').onclick = () => flowPractice(pool.filter(n => picked.has(n.key)));
   };
   const save = () => { S.drillNotes = [...picked]; store.save(); };
   draw();
+}
+/** Endless practice on notes you picked: they are written as a melody (both hands take turns if both staves are picked). */
+function flowPractice(items) {
+  const both = new Set(items.map(n => n.clef)).size > 1, base = CHAPTERS[2];
+  const ch = { id: 'drill', name: 'Practice', mode: both ? 'alternate' : 'melody', staff: staffFor(items), items: items.map(n => ({ midi: n.midi, clef: n.clef })),
+    maxLeap: items.length >= 5 ? 2 : 1, cells: base.cells, cadences: base.cadences };
+  endlessPractice(ch, { title: `Endless practice · ${items.length} notes`, back: drillSetup, backLabel: 'Choose notes' });
 }
 function endlessDrill(items) {
   if (!ready()) return;
@@ -306,11 +352,11 @@ function drillResults(ch, r, nav = null) {
 }
 
 /** Endless drill results: a line per note, how it went this time. */
-function perNote(r) {
+function perNote(r, { speed = true } = {}) {
   if (!r.perNote?.length) return '';
-  return `<h2>Each note this time</h2><table class="pernote"><tr><th>Note</th><th>Right first try</th><th>Speed</th><th>Now</th></tr>${r.perNote.map(x => {
+  return `<h2>Each note this time</h2><table class="pernote"><tr><th>Note</th><th>Right first try</th>${speed ? '<th>Speed</th>' : ''}<th>Now</th></tr>${r.perNote.map(x => {
     const [clef, name] = x.key.split(':');
-    return `<tr><td>${name} <small>${clef}</small></td><td>${x.ok}/${x.n}</td><td>${x.med != null ? (x.med / 1000).toFixed(2) + ' s' : '–'}</td><td class="m-${store.mastery(x.key)}">${store.mastery(x.key)}</td></tr>`;
+    return `<tr><td>${name} <small>${clef}</small></td><td>${x.ok}/${x.n}</td>${speed ? `<td>${x.med != null ? (x.med / 1000).toFixed(2) + ' s' : '–'}</td>` : ''}<td class="m-${store.mastery(x.key)}">${store.mastery(x.key)}</td></tr>`;
   }).join('')}</table>`;
 }
 

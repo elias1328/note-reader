@@ -50,6 +50,7 @@ export class StaffView {
     this.barX = [];
     this.slots.forEach((s, i) => { const nx = this.slots[i + 1]; if (!nx || nx.e.bar !== s.e.bar) this.barX.push({ x: s.x + s.w, bar: s.e.bar }); });
     this.firstHead = this.slots[0].head;
+    this.fillRests = this.kind === 'grand' ? silentRests(ex, this.slots) : [];
   }
 
   /** Content x for a time in beats (piecewise linear between note heads). */
@@ -100,6 +101,8 @@ export class StaffView {
       if (x < this.panel - 40 || x > this.W + 40) return;
       this.drawEvent(s.e, x, fx[i], now);
     });
+    // the staff that is silent still shows its rests (a whole rest for an empty bar)
+    for (const r of this.fillRests) { const x = X(r.x); if (x > this.panel - 40 && x < this.W + 40) this.drawRest(r, x); }
     // playhead
     g.fillStyle = COLORS.playhead; g.fillRect(this.playX - 1.5, 0, 3, this.H);
     this.drawGhosts(ghosts, this.playX, now);
@@ -139,18 +142,18 @@ export class StaffView {
   staffBottom(clef) { return clef === 'rhythm' ? this.y(0, 'rhythm') + this.SP : this.y(0, clef); }
 
   barline(x, final) {
-    const g = this.g;
+    const g = this.g; x = Math.round(x); g.lineWidth = 2;   // whole pixels: thin lines between pixels look grey and blurred
     if (this.kind === 'grand') line(g, x, this.staffTop('treble'), x, this.staffBottom('bass'));
     else for (const c of this.clefs()) line(g, x, this.staffTop(c), x, this.staffBottom(c));
-    if (final) { g.lineWidth = 4; line(g, x + 5, this.staffTop(this.clefs()[0]), x + 5, this.staffBottom(this.clefs().at(-1))); g.lineWidth = 1.3; }
+    if (final) { g.lineWidth = 5; line(g, x + 6, this.staffTop(this.clefs()[0]), x + 6, this.staffBottom(this.clefs().at(-1))); g.lineWidth = 2; }
   }
 
   timeSig(x) {
-    const g = this.g; g.fillStyle = COLORS.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `bold ${this.SP * 2.1}px Georgia, serif`;
+    const g = this.g, SP = this.SP; g.fillStyle = COLORS.ink;
+    // each digit is exactly two spaces tall: the top one fills the upper half of the staff, the bottom one the lower half
     for (const c of this.clefs()) {
-      if (c === 'rhythm') { g.fillText('4', x, this.y(0, c) - this.SP); g.fillText('4', x, this.y(0, c) + this.SP); continue; }
-      g.fillText('4', x, this.y(6, c)); g.fillText('4', x, this.y(2, c));
+      if (c === 'rhythm') { fitDigit(g, '4', x, this.y(0, c) - SP * 2, SP * 2); fitDigit(g, '4', x, this.y(0, c), SP * 2); continue; }
+      fitDigit(g, '4', x, this.y(8, c), SP * 2); fitDigit(g, '4', x, this.y(4, c), SP * 2);
     }
   }
 
@@ -163,8 +166,14 @@ export class StaffView {
     g.fillStyle = grad; g.fillRect(this.panel, 0, 24, this.H);
     this.drawStaffLines(0, this.panel + 24);
     g.strokeStyle = COLORS.ink; g.lineWidth = 1.3;
-    if (this.kind === 'grand') { line(g, SP * 0.8, this.staffTop('treble'), SP * 0.8, this.staffBottom('bass')); }
-    this.drawClefs(SP * 1.3);
+    if (this.kind === 'grand') this.system();
+    this.drawClefs(this.kind === 'grand' ? SP * 1.6 : SP * 1.3);
+  }
+  /** Grand staff: the brace and the line joining both staves. */
+  system() {
+    const g = this.g, SP = this.SP, top = this.staffTop('treble'), bot = this.staffBottom('bass');
+    g.strokeStyle = COLORS.ink; g.lineWidth = 2; const lx = Math.round(SP * 1.15); line(g, lx, top, lx, bot);
+    brace(g, SP * 0.12, top, bot, SP * 0.8);
   }
 
   drawClefs(x) {
@@ -221,17 +230,29 @@ export class StaffView {
 
   head(x, y, dur, color) {
     const g = this.g, SP = this.SP;
-    g.save(); g.translate(x, y); g.rotate(-0.35);
-    g.beginPath(); g.ellipse(0, 0, SP * 0.62, SP * 0.44, 0, 0, Math.PI * 2);
-    if (dur >= 2) { g.strokeStyle = color; g.lineWidth = SP * 0.16; g.stroke(); } else { g.fillStyle = color; g.fill(); }
+    g.save(); g.translate(x, y); g.fillStyle = color; g.beginPath();
+    if (dur >= 4) {
+      // whole note: wider and rounder than the other heads, not tilted, with a slanted hole
+      g.ellipse(0, 0, SP * 0.82, SP * 0.5, 0, 0, Math.PI * 2);
+      g.ellipse(0, 0, SP * 0.44, SP * 0.3, -1.0, 0, Math.PI * 2);
+    } else if (dur >= 2) {
+      // half note: tilted head with a narrower, more slanted hole (thick at the sides, thin top and bottom)
+      g.rotate(-0.35); g.ellipse(0, 0, SP * 0.62, SP * 0.44, 0, 0, Math.PI * 2);
+      g.rotate(-0.25); g.ellipse(0, 0, SP * 0.5, SP * 0.25, 0, 0, Math.PI * 2);
+    } else {
+      g.rotate(-0.35); g.ellipse(0, 0, SP * 0.62, SP * 0.44, 0, 0, Math.PI * 2);
+    }
+    g.fill('evenodd');
     g.restore();
   }
   stem(x, y, pos, dur, color, clef) {
     if (dur >= 4) return;
-    const g = this.g, SP = this.SP; g.strokeStyle = color; g.lineWidth = 1.5;
+    const g = this.g, SP = this.SP; g.strokeStyle = color; g.lineWidth = Math.max(1.5, SP * 0.09);
     const up = clef === 'rhythm' || pos < 4;
-    if (up) line(g, x + SP * 0.56, y - SP * 0.1, x + SP * 0.56, y - SP * 3.4);
-    else line(g, x - SP * 0.56, y + SP * 0.1, x - SP * 0.56, y + SP * 3.4);
+    const mid = clef === 'rhythm' ? y : this.y(4, clef);
+    // standard length is 3.5 spaces; notes far outside the staff get a stem that reaches the middle line
+    if (up) line(g, x + SP * 0.56, y - SP * 0.1, x + SP * 0.56, Math.min(y - SP * 3.5, mid));
+    else line(g, x - SP * 0.56, y + SP * 0.1, x - SP * 0.56, Math.max(y + SP * 3.5, mid));
   }
   ledgers(x, pos, clef, color) {
     if (clef === 'rhythm') return;
@@ -247,7 +268,7 @@ export class StaffView {
     const g = this.g, SP = this.SP, clef = this.clefs().includes(e.clef) ? e.clef : this.clefs()[0];
     const mid = clef === 'rhythm' ? this.y(0, 'rhythm') : this.y(4, clef);
     g.fillStyle = COLORS.ink; g.strokeStyle = COLORS.ink;
-    if (e.dur >= 4) g.fillRect(x - SP * 0.6, mid - SP, SP * 1.2, SP * 0.5);          // whole rest hangs from a line
+    if (e.dur >= 4) g.fillRect(x - SP * 0.6, clef === 'rhythm' ? mid : mid - SP, SP * 1.2, SP * 0.5);   // whole rest hangs from a line (the 4th, or the single rhythm line)
     else if (e.dur >= 2) g.fillRect(x - SP * 0.6, mid - SP * 0.5, SP * 1.2, SP * 0.5); // half rest sits on a line
     else {                                                                              // quarter rest
       g.lineWidth = SP * 0.28; g.lineCap = 'round'; g.beginPath();
@@ -274,8 +295,8 @@ export class StaffView {
     g.fillStyle = COLORS.paper; g.fillRect(0, 0, this.W, this.H);
     this.drawStaffLines(0, this.W);
     g.strokeStyle = COLORS.ink; g.lineWidth = 1.3;
-    if (this.kind === 'grand') line(g, this.SP * 0.8, this.staffTop('treble'), this.SP * 0.8, this.staffBottom('bass'));
-    this.drawClefs(this.SP * 1.3);
+    if (this.kind === 'grand') this.system();
+    this.drawClefs(this.kind === 'grand' ? this.SP * 1.6 : this.SP * 1.3);
     const n = notes.length, x0 = this.panel + this.SP * 3, span = this.W - x0 - this.SP * 3;
     notes.forEach((nt, i) => {
       const x = nt.x ?? (n === 1 ? x0 + span / 2 : x0 + (span * i) / Math.max(1, n - 1));
@@ -297,6 +318,54 @@ export class StaffView {
     const bottom = this.kind === 'grand' ? this.staffBottom('bass') : this.staffBottom(clef === 'rhythm' ? 'rhythm' : clef);
     g.fillText(text, x, Math.min(this.H - this.SP * 1.4, bottom + this.SP * 2.4));
   }
+}
+
+/**
+ * Grand staff: in each bar, beats where one staff has nothing get rests on that staff, like printed piano music.
+ * A completely empty bar gets one whole rest in the middle of the bar. Returns [{x, clef, dur, rest:true}].
+ */
+export function silentRests(ex, slots) {
+  const out = [], bpb = ex.beatsPerBar || 4;
+  for (let bar = 0; bar < ex.bars; bar++) {
+    const idx = ex.events.map((e, i) => i).filter(i => ex.events[i].bar === bar);
+    if (!idx.length) continue;
+    const start = slots[idx[0]].x, end = slots[idx.at(-1)].x + slots[idx.at(-1)].w;
+    for (const clef of ['treble', 'bass']) {
+      const busy = new Set();
+      for (const i of idx) { const e = ex.events[i]; if (e.clef === clef) for (let b = 0; b < e.dur; b++) busy.add(Math.round(e.beat - bar * bpb + b)); }
+      if (!busy.size) { out.push({ x: (start + end) / 2, clef, dur: 4, rest: true }); continue; }
+      for (let b = 0; b < bpb; b++) {
+        if (busy.has(b)) continue;
+        const at = idx.find(i => Math.round(ex.events[i].beat - bar * bpb) === b);
+        const half = b % 2 === 0 && !busy.has(b + 1) && b + 1 < bpb;   // two free beats starting on 1 or 3: one half rest
+        if (at != null) out.push({ x: slots[at].head, clef, dur: half ? 2 : 1, rest: true });
+        if (half) b++;
+      }
+    }
+  }
+  return out;
+}
+
+/** A piano brace: two curves meeting in a point at the middle, thick in the middle of each half. */
+function brace(g, x, top, bottom, w) {
+  const mid = (top + bottom) / 2, h = mid - top, t = w * 0.75;
+  g.fillStyle = COLORS.ink; g.beginPath();
+  g.moveTo(x + w, top);
+  g.bezierCurveTo(x + w * 0.1, top + h * 0.2, x + w * 0.9, mid - h * 0.3, x, mid);
+  g.bezierCurveTo(x + w * 0.9, mid + h * 0.3, x + w * 0.1, bottom - h * 0.2, x + w, bottom);
+  g.bezierCurveTo(x + w * 0.1 + t, bottom - h * 0.25, x + w * 0.9 + t, mid + h * 0.25, x, mid);
+  g.bezierCurveTo(x + w * 0.9 + t, mid - h * 0.25, x + w * 0.1 + t, top + h * 0.25, x + w, top);
+  g.fill();
+}
+
+const digitBox = new Map();
+/** A time-signature digit whose ink spans exactly from top to top+height, centred on x. */
+function fitDigit(g, d, x, top, height) {
+  const F = '"Times New Roman", Georgia, serif';
+  if (!digitBox.has(d)) { g.font = `bold 100px ${F}`; const m = g.measureText(d); digitBox.set(d, { asc: m.actualBoundingBoxAscent, h: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent }); }
+  const b = digitBox.get(d), k = height / b.h;
+  g.font = `bold ${100 * k}px ${F}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.fillText(d, x, top + b.asc * k);
 }
 
 function line(g, x1, y1, x2, y2) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }

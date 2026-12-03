@@ -238,3 +238,26 @@ test('output soft clipper: no change at normal levels, smooth and bounded when l
   assert.ok(at(2) < 1 && at(2) > 0.95 && at(1) < 1 && at(1) > at(0.8));
   for (let i = 1; i < n; i++) assert.ok(c[i] >= c[i - 1]);
 });
+
+test('grand staff: a silent staff gets rests (whole rest for an empty bar, half/quarter rests for free beats)', async () => {
+  const { silentRests } = await import('../src/render.js');
+  const ev = (beat, dur, clef, bar) => ({ beat, dur, clef, bar, rest: false, midi: 60 });
+  // bar 0: bass whole note -> treble gets a whole rest. bar 1: treble on beats 1 and 2, bass on 3 and 4
+  const ex = { bars: 2, beatsPerBar: 4, events: [ev(0, 4, 'bass', 0), ev(4, 1, 'treble', 1), ev(5, 1, 'treble', 1), ev(6, 1, 'bass', 1), ev(7, 1, 'bass', 1)] };
+  const slots = ex.events.map((e, i) => ({ x: i * 10, w: 10, head: i * 10 + 2 }));
+  const r = silentRests(ex, slots).map(x => `${x.clef}:${x.dur}@${x.x}`);
+  assert.deepEqual(r.sort(), ['bass:2@12', 'treble:2@32', 'treble:4@5'].sort());
+  // every chapter-7/8 exercise: rests never land on a beat that staff is already playing
+  const { generate } = await import('../src/generator.js');
+  const { CHAPTERS } = await import('../src/chapters.js');
+  for (const id of [7, 8]) for (let seed = 1; seed < 30; seed++) {
+    const e = generate(CHAPTERS[id], { seed, bpm: 60 });
+    const sl = e.events.map((x, i) => ({ x: i * 10, w: 10, head: i * 10 }));
+    const rests = silentRests(e, sl);
+    for (const rr of rests) {
+      const i = sl.findIndex(s => s.head === rr.x);
+      if (rr.dur === 4) continue;
+      assert.notEqual(e.events[i].clef, rr.clef, `ch${id} seed ${seed}`);
+    }
+  }
+});

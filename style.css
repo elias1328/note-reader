@@ -135,3 +135,12 @@ select { font: inherit; font-size: 16px; padding: 8px; border-radius: 8px; backg
 .step.current { border-color: var(--accent2); opacity: 1; background: #1a222b; }
 .step.current .n { background: var(--accent2); }
 .step.done .n { background: #2f7d4f; }
+
+/* ---------- endless note drill setup ---------- */
+.drillsetup .picks { gap: 8px; }
+.pick { background: var(--panel); border: 2px solid #3A3F45; padding: 8px 14px; min-width: 64px; justify-content: center; }
+.pick.on { border-color: var(--accent2); background: #17324a; }
+.pick.on::before { content: '✓'; color: #7cc4f0; }
+.pick:disabled small { font-size: 12px; }
+.pernote { border-collapse: collapse; margin: 8px auto; } .pernote td, .pernote th { padding: 4px 14px; text-align: left; }
+.pernote small { color: var(--dim); }

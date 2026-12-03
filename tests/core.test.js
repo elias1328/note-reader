@@ -275,3 +275,19 @@ test('scrolling: constant speed, and every note reaches the playhead exactly on 
     for (let b = 0; b < ex.totalBeats; b += 0.25) assert.ok(Math.abs(sp(b) - v.U) < 1e-9);
   }
 });
+
+test('note drill pool: notes unlock with the lesson that teaches them', async () => {
+  const { notePool, staffFor } = await import('../src/notepool.js');
+  const { Store } = await import('../src/stats.js');
+  globalThis.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  const s = new Store();
+  let pool = notePool(s);
+  assert.ok(pool.every(n => !n.unlocked), 'nothing before any lesson');
+  assert.equal(new Set(pool.map(n => n.key)).size, pool.length, 'each note once');
+  assert.ok(pool.some(n => n.key === 'bass:C4'), 'middle C in the bass staff is its own item');
+  s.lessonSeen(1); s.lessonSeen(2);
+  pool = notePool(s);
+  assert.deepEqual(pool.filter(n => n.unlocked).map(n => n.key), ['treble:C4', 'treble:D4', 'treble:E4']);
+  assert.equal(staffFor(pool.slice(0, 2)), 'treble');
+  assert.equal(staffFor([pool[0], pool.find(n => n.clef === 'bass')]), 'grand');
+});

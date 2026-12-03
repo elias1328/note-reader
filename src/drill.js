@@ -5,13 +5,18 @@ import { itemKey, noteName, staffPos } from './music.js';
 import { KeyboardView } from './keyboard.js';
 import { ghostTracker, isNewNote, hintUpdater } from './assist.js';
 
-export function startDrill({ root, ch, items, count = 20, title, app, onEnd }) {
+/**
+ * count = Infinity: endless drill, stopped with Esc (then it shows the results).
+ * weighted: show weaker notes more often (default), or every note equally often.
+ */
+export function startDrill({ root, ch, items, count = 20, title, app, onEnd, weighted = true }) {
+  const endless = !Number.isFinite(count);
   const { store, audio, input } = app;
   root.innerHTML = `
     <div class="game drill">
       <div class="hud"><span>${title}</span><span id="pos"></span><span class="acc" id="acc"></span></div>
       <div class="stage"><canvas id="cv"></canvas></div>
-      <div class="hint" id="hint">Play the note you see. Take your time, but don't guess: each wrong key is counted. Esc = stop</div>
+      <div class="hint" id="hint">Play the note you see. Take your time, but don't guess: each wrong key is counted. ${endless ? 'Esc = stop and see your results' : 'Esc = stop'}</div>
       <div id="kb"></div>
     </div>`;
   const $ = id => root.querySelector('#' + id);
@@ -26,7 +31,7 @@ export function startDrill({ root, ch, items, count = 20, title, app, onEnd }) {
   let k = 0, cur = null, prev = -1, shownAt = 0, f = null, firstTry = true, help = null, busy = false, ended = false, raf = 0;
 
   function pick() {
-    const w = items.map((it, i) => (i === prev && items.length > 1 ? 0 : 1 + store.weakness(itemKey(it.midi, it.clef))));
+    const w = items.map((it, i) => (i === prev && items.length > 1 ? 0 : weighted ? 1 + store.weakness(itemKey(it.midi, it.clef)) : 1));
     let r = Math.random() * w.reduce((a, b) => a + b, 0);
     for (let i = 0; i < w.length; i++) { r -= w[i]; if (r < 0) return i; }
     return w.length - 1;
@@ -36,7 +41,8 @@ export function startDrill({ root, ch, items, count = 20, title, app, onEnd }) {
     prev = pick(); cur = items[prev]; k++;
     f = null; firstTry = true; busy = false; shownAt = performance.now();
     clearTimeout(help);
-    $('pos').textContent = `${k} / ${count}`;
+    $('pos').textContent = endless ? `Note ${k}` : `${k} / ${count}`;
+    if (endless) liveStats();
     $('hint').textContent = isNewNote(store, cur.midi, cur.clef) && store.state.settings.keyHints
       ? 'New note: its key is marked in gold on the keyboard below. Read it on the staff, then play it.'
       : 'Play the note you see. Take your time, but don\'t guess: each wrong key is counted. Esc = stop';
@@ -73,7 +79,13 @@ export function startDrill({ root, ch, items, count = 20, title, app, onEnd }) {
       help = setTimeout(() => { if (f?.state === 'wrong') { f.helped = true; $('hint').textContent = `This is ${noteName(cur.midi)}: the circled note, gold on the keyboard. Play it to continue.`; } }, 2000);
     }
   });
-  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); finish(true); } };
+  // endless: running accuracy and speed, so you can watch a note become fluent
+  function liveStats() {
+    if (!results.length) { $('acc').textContent = ''; return; }
+    const last = results.slice(-20), ok = last.filter(r => r.ok), rts = ok.map(r => r.rt).sort((a, b) => a - b);
+    $('acc').textContent = `last ${last.length}: ${Math.round((100 * ok.length) / last.length)}% right` + (rts.length ? ` · ${(rts[rts.length >> 1] / 1000).toFixed(2)} s per note` : '');
+  }
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); finish(!endless || !results.length); } };
   window.addEventListener('keydown', onKey);
   next();
   raf = requestAnimationFrame(loop);
@@ -88,7 +100,9 @@ export function startDrill({ root, ch, items, count = 20, title, app, onEnd }) {
     results.forEach(r => { (per[r.key] ??= { ok: 0, n: 0, rts: [] }); per[r.key].n++; if (r.ok) { per[r.key].ok++; per[r.key].rts.push(r.rt); } });
     const slow = Object.entries(per).map(([key, v]) => ({ key, med: v.rts.length ? v.rts.sort((a, b) => a - b)[v.rts.length >> 1] : 9999, acc: v.ok / v.n }))
       .sort((a, b) => (a.acc - b.acc) || (b.med - a.med)).slice(0, 3);
-    onEnd({ aborted, drill: true, total: results.length, correct: ok.length, medianRt: rts.length ? rts[rts.length >> 1] : null, slow });
+    const perNote = Object.entries(per).map(([key, v]) => ({ key, n: v.n, ok: v.ok, med: v.rts.length ? [...v.rts].sort((a, b) => a - b)[v.rts.length >> 1] : null }))
+      .sort((a, b) => a.ok / a.n - b.ok / b.n || (b.med ?? 9999) - (a.med ?? 9999));
+    onEnd({ aborted, drill: true, total: results.length, correct: ok.length, medianRt: rts.length ? rts[rts.length >> 1] : null, slow, perNote });
   }
 }
 

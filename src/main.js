@@ -11,6 +11,7 @@ import { startOnboarding, startTutorial } from './onboard.js';
 import { runLesson, LESSONS } from './lessons.js';
 import { startPractice } from './practice.js';
 import { startFreePlay } from './freeplay.js';
+import { notePool, staffFor } from './notepool.js';
 import { INSTRUMENTS } from './instruments.js';
 import { listSets, importSamples, loadSet, deleteSet } from './samples.js';
 
@@ -66,11 +67,12 @@ function map() {
     const focus = open && !st.done && !CHAPTERS.slice(0, ch.id).some(c => store.unlocked(c.id) && !store.chapter(c.id).done) ? ' data-focus' : '';
     return `<button class="chapter ${open ? '' : 'locked'}" data-ch="${ch.id}"${focus}><div class="num">${ch.id}</div><div><h3>${ch.name}</h3><p>${ch.goal}</p>${status}</div></button>`;
   }).join('');
-  show(`<header><h1>Note Reader</h1>${inputChip()}<span class="grow"></span><button class="secondary" id="tut">Tutorial</button><button class="secondary" id="free">Free play</button><button class="secondary" id="stats">Stats</button><button class="secondary" id="settings">Settings</button></header>
+  show(`<header><h1>Note Reader</h1>${inputChip()}<span class="grow"></span><button class="secondary" id="tut">Tutorial</button><button class="secondary" id="free">Free play</button><button class="secondary" id="nd">Note drill</button><button class="secondary" id="stats">Stats</button><button class="secondary" id="settings">Settings</button></header>
     <main class="map"><p class="intro">Each chapter has three steps: <b>1. Lesson</b> (what is new), <b>2. Practice</b> (the music waits for you) and <b>3. Play</b> (with the beat). The tutorial and free play are always here: use them as often as you like.</p>${cards}</main>${footer()}`);
   root.querySelectorAll('.chapter').forEach(b => (b.onclick = () => chapter(CHAPTERS[+b.dataset.ch])));
   root.querySelector('#tut').onclick = () => tutorial();
   root.querySelector('#free').onclick = () => freePlay();
+  root.querySelector('#nd').onclick = () => drillSetup();
   root.querySelector('#stats').onclick = stats;
   root.querySelector('#settings').onclick = settings;
 }
@@ -178,6 +180,56 @@ function drill(ch, items, count, title, back = null) {
   show('', { menu: false });
   startDrill({ root, ch, items, count, title, app, onEnd: res => (res.aborted ? (back ?? (() => chapter(ch)))() : drillResults(ch, res)) });
 }
+
+// ---------- endless note drill: pick the notes yourself ----------
+function drillSetup() {
+  const pool = notePool(store);
+  const open = pool.filter(n => n.unlocked).map(n => n.key);
+  let picked = new Set((S.drillNotes ?? open).filter(k => open.includes(k)));
+  if (S.drillWeighted === undefined) S.drillWeighted = true;
+  const groups = [['treble', 'Treble staff (right hand)'], ['bass', 'Bass staff (left hand)']];
+  const draw = () => {
+    const btn = n => {
+      const m = store.mastery(n.key), on = picked.has(n.key);
+      const label = n.midi === 60 ? 'C4 (middle C)' : n.name;
+      return n.unlocked
+        ? `<button class="pick ${on ? 'on' : ''} m-${m}" data-k="${n.key}" aria-pressed="${on}">${label}</button>`
+        : `<button class="pick" disabled title="Unlocks with the lesson of chapter ${n.chapter}">${label} <small>ch ${n.chapter}</small></button>`;
+    };
+    show(`<header><button class="secondary" id="back">← Chapters</button><h1>Note drill</h1><span class="grow"></span>${inputChip()}</header>
+      <main class="drillsetup">
+        <p class="intro">One note at a time, no clock, <b>as long as you like</b>. Press <b>Esc</b> when you want to stop: you'll see how each note went.
+        Notes unlock when you do the lesson that teaches them.</p>
+        ${groups.map(([clef, title]) => { const ns = pool.filter(n => n.clef === clef); return ns.length ? `<h2>${title}</h2><div class="row picks">${ns.map(btn).join('')}</div>` : ''; }).join('')}
+        <p class="legend">Colour: <span class="m-new">grey = new</span> · <span class="m-learning">white = learning</span> · <span class="m-fluent">blue = fluent</span> (95% right, under 0.8 s)</p>
+        <div class="row">
+          <button class="secondary" id="all">All unlocked</button>
+          <button class="secondary" id="weak">My 5 weakest</button>
+          <button class="secondary" id="none">Clear</button>
+        </div>
+        <label><input type="checkbox" id="weighted" ${S.drillWeighted ? 'checked' : ''}> Show my weak notes more often (recommended)</label>
+        <div class="row"><button id="go" ${picked.size ? 'data-focus' : 'disabled'}>Start · ${picked.size} note${picked.size === 1 ? '' : 's'}</button></div>
+        ${picked.size === 1 ? '<p class="small">Tip: with one note there is nothing to tell apart. Add a neighbour or two.</p>' : ''}
+      </main>${footer()}`, { keys: { Escape: map } });
+    const $ = id => root.querySelector('#' + id);
+    $('back').onclick = map;
+    root.querySelectorAll('.pick[data-k]').forEach(b => (b.onclick = () => { picked.has(b.dataset.k) ? picked.delete(b.dataset.k) : picked.add(b.dataset.k); save(); draw(); root.querySelector(`[data-k="${b.dataset.k}"]`)?.focus(); }));
+    $('all').onclick = () => { picked = new Set(open); save(); draw(); };
+    $('none').onclick = () => { picked = new Set(); save(); draw(); };
+    $('weak').onclick = () => { picked = new Set([...open].sort((a, b) => store.weakness(b) - store.weakness(a)).slice(0, 5)); save(); draw(); };
+    $('weighted').onchange = e => { S.drillWeighted = e.target.checked; store.save(); };
+    $('go').onclick = () => endlessDrill(pool.filter(n => picked.has(n.key)));
+  };
+  const save = () => { S.drillNotes = [...picked]; store.save(); };
+  draw();
+}
+function endlessDrill(items) {
+  if (!ready()) return;
+  const ch = { id: 'drill', name: 'Note drill', staff: staffFor(items) };
+  show('', { menu: false });
+  startDrill({ root, ch, items, count: Infinity, title: `Note drill · ${items.length} notes · endless`, app, weighted: S.drillWeighted !== false,
+    onEnd: res => (res.aborted ? drillSetup() : drillResults(ch, res, { again: () => endlessDrill(items), back: drillSetup, backLabel: 'Choose notes' })) });
+}
 function ready() {
   if (S.input === 'computer' || input.devices.length) return true;
   alert('No MIDI keyboard is connected. Plug it in (USB), or choose computer keys in Settings.');
@@ -217,18 +269,28 @@ function results(ch, r) {
   root.querySelector('#back').onclick = () => chapter(ch);
 }
 
-function drillResults(ch, r) {
+function drillResults(ch, r, nav = null) {
+  const back = nav?.back ?? (() => chapter(ch)), again = nav?.again ?? (() => drill(ch, ch.items, 20, 'Note drill'));
   const slow = r.slow.map(x => `<li><b>${x.key.split(':')[1]}</b> (${x.key.split(':')[0]}): ${Math.round(x.acc * 100)}% correct${x.med < 9999 ? `, median ${(x.med / 1000).toFixed(1)} s` : ''}</li>`).join('');
   show(`<main class="results">
       <div class="grade gS">${r.correct}/${r.total}</div>
       <p class="big">Correct on the first try${r.medianRt ? ` · median ${(r.medianRt / 1000).toFixed(2)} s per note` : ''}</p>
       <p class="small">Goal for a fluent note: 95% correct and under 0.8 s.</p>
-      ${slow ? `<h2>Slowest or least accurate</h2><ul class="conf">${slow}</ul>` : ''}
-      <div class="row"><button id="again" data-focus>Drill again</button><button id="run" class="secondary">Sight-reading run</button><button id="back" class="secondary">Chapter</button></div>
-    </main>${footer()}`, { keys: { Escape: () => chapter(ch) } });
-  root.querySelector('#again').onclick = () => drill(ch, ch.items, 20, 'Note drill');
-  root.querySelector('#run').onclick = () => run(ch, 'stretch');
-  root.querySelector('#back').onclick = () => chapter(ch);
+      ${nav ? perNote(r) : slow ? `<h2>Slowest or least accurate</h2><ul class="conf">${slow}</ul>` : ''}
+      <div class="row"><button id="again" data-focus>Drill again</button>${nav ? '' : '<button id="run" class="secondary">Sight-reading run</button>'}<button id="back" class="secondary">${nav?.backLabel ?? 'Chapter'}</button></div>
+    </main>${footer()}`, { keys: { Escape: back } });
+  root.querySelector('#again').onclick = again;
+  root.querySelector('#run')?.addEventListener('click', () => run(ch, 'stretch'));
+  root.querySelector('#back').onclick = back;
+}
+
+/** Endless drill results: a line per note, how it went this time. */
+function perNote(r) {
+  if (!r.perNote?.length) return '';
+  return `<h2>Each note this time</h2><table class="pernote"><tr><th>Note</th><th>Right first try</th><th>Speed</th><th>Now</th></tr>${r.perNote.map(x => {
+    const [clef, name] = x.key.split(':');
+    return `<tr><td>${name} <small>${clef}</small></td><td>${x.ok}/${x.n}</td><td>${x.med != null ? (x.med / 1000).toFixed(2) + ' s' : '–'}</td><td class="m-${store.mastery(x.key)}">${store.mastery(x.key)}</td></tr>`;
+  }).join('')}</table>`;
 }
 
 // ---------- stats ----------

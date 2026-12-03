@@ -8,6 +8,7 @@ A rhythm game that teaches you to **read sheet music**, not to memorise songs. S
 - Chapters 0–8, in small steps: Pulse → Middle C → C D E → C to G → up to high C → bass clef C D E → bass C to G → both staves → landmarks
 - Each chapter: **1. Lesson** (explains what is new, then you try it) → **2. Practice** (the music waits for every note) → **3. Play** (with the beat)
 - An on-screen keyboard that always shows what you play; the starting key and brand-new notes glow gold and fade as you learn them (can be turned off in Settings)
+- Endless Note drill: pick any notes you have been taught (they unlock with the lessons), no clock, stop whenever you like
 - Freshly generated music every run, on a scrolling staff with real notation
 - Timing judgement, grades, flow streak, Nerve and failing
 - Note drills

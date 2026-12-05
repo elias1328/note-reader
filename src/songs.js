@@ -68,8 +68,9 @@ export const SONGS = [
   {
     id: 'au-clair', title: 'Au clair de la lune', composer: 'Traditional', chapter: 14, key: 'C', time: [4, 4], bpm: 80,
     rh: 'C4q C4q C4q D4q | E4h D4h | C4q E4q D4q D4q | C4w | C4q C4q C4q D4q | E4h D4h | C4q E4q D4q D4q | C4w | '
-      + 'D4q D4q D4q D4q | A3h A3h | D4q C4q B3q A3q | G3w | C4q C4q C4q D4q | E4h D4h | C4q E4q D4q D4q | C4w',
-    note: 'The middle part goes below middle C: ledger lines under the treble staff.',
+      + 'D4q D4q D4q D4q | A3h A3h | D4q C4q B3q A3q | R | C4q C4q C4q D4q | E4h D4h | C4q E4q D4q D4q | C4w',
+    lh: 'R | R | R | R | R | R | R | R | R | R | R | G3w | R | R | R | R',
+    note: 'The middle part goes below middle C: ledger lines under the treble staff, and the low G is in the left hand.',
   },
   {
     id: 'minuet-g', title: 'Minuet in G', composer: 'Christian Petzold (once credited to J. S. Bach)', chapter: 19, key: 'G', time: [3, 4], bpm: 100,
@@ -77,6 +78,66 @@ export const SONGS = [
       + 'D5q G4e A4e B4e C5e | D5q G4q G4q | E5q C5e D5e E5e F#5e | G5q G4q G4q | C5q D5e C5e B4e A4e | B4q C5e B4e A4e G4e | A4q B4e A4e G4e F#4e | G4h.',
     lh: 'G3h. | B3h. | C4h. | B3h. | A3h. | G3h. | D4h. | D3h. | G3h. | B3h. | C4h. | B3h. | A3h. | G3h. | D3h. | G2h.',
     note: 'Left hand simplified to one long note per bar. G major: every F is F♯ (the key signature says so).',
+  },
+  {
+    id: 'hot-cross-buns-lh', title: 'Hot Cross Buns (left hand)', composer: 'Traditional (easy version)', chapter: 5, key: 'C', time: [4, 4], bpm: 70,
+    lh: 'E3q D3q C3h | E3q D3q C3h | C3q C3q D3q D3q | E3q D3q C3h',
+    note: 'Your first song in the bass clef: C, D and E below middle C, with the left hand (fingers 5, 4, 3 on C, D, E).',
+  },
+  {
+    id: 'lightly-row-lh', title: 'Lightly Row (left hand)', composer: 'Traditional', chapter: 6, key: 'C', time: [4, 4], bpm: 80,
+    lh: 'G3q E3q E3h | F3q D3q D3h | C3q D3q E3q F3q | G3q G3q G3h | G3q E3q E3h | F3q D3q D3h | C3q E3q G3q G3q | C3w',
+    note: 'Bass C to G: the left hand in C position, one finger on each key.',
+  },
+  {
+    id: 'mary-call', title: 'Mary Had a Little Lamb (call and answer)', composer: 'Traditional', chapter: 7, key: 'C', time: [4, 4], bpm: 80,
+    rh: 'E4q D4q C4q D4q | E4q E4q E4h | D4q D4q D4h | E4q G4q G4h | R | R | R | R',
+    lh: 'R | R | R | R | E3q D3q C3q D3q | E3q E3q E3q E3q | D3q D3q E3q D3q | C3w',
+    note: 'The right hand sings the first half on the treble staff, the left hand answers an octave lower on the bass staff.',
+  },
+  {
+    id: 'ode-low', title: 'Ode to Joy (low left hand)', composer: 'Beethoven', chapter: 13, key: 'C', time: [4, 4], bpm: 80,
+    lh: 'B2q B2q C3q D3q | D3q C3q B2q A2q | G2q G2q A2q B2q | B2h A2h | B2q B2q C3q D3q | D3q C3q B2q A2q | G2q G2q A2q B2q | A2h G2h',
+    note: 'Low in the bass clef, down to G2 (the bottom line). The tune is in G here, but it never uses F, so no sharp is needed.',
+  },
+  {
+    id: 'old-macdonald', title: 'Old MacDonald Had a Farm', composer: 'Traditional', chapter: 15, key: 'C', time: [4, 4], bpm: 100,
+    rh: 'G4q G4q G4q D4q | E4q E4q D4h | B4q B4q A4q A4q | G4h. D4q | G4q G4q G4q D4q | E4q E4q D4h | B4q B4q A4q A4q | G4h. D4e D4e | '
+      + 'G4q G4q G4q D4e D4e | G4q G4q G4h | G4e G4e G4q G4e G4e G4q | G4e G4e G4e G4e G4q G4q | G4q G4q G4q D4q | E4q E4q D4h | B4q B4q A4q A4q | G4w',
+    note: 'Read the jumps as shapes: G down to D is a 4th (line to space, two steps skipped), B down to G a 3rd.',
+  },
+  {
+    id: 'mary-octaves', title: 'Mary Had a Little Lamb (both hands)', composer: 'Traditional', chapter: 17, key: 'C', time: [4, 4], bpm: 80,
+    rh: 'E4q D4q C4q D4q | E4q E4q E4h | D4q D4q D4h | E4q G4q G4h | E4q D4q C4q D4q | E4q E4q E4q E4q | D4q D4q E4q D4q | C4w',
+    lh: 'E3q D3q C3q D3q | E3q E3q E3h | D3q D3q D3h | E3q G3q G3h | E3q D3q C3q D3q | E3q E3q E3q E3q | D3q D3q E3q D3q | C3w',
+    note: 'Both hands play the same tune an octave apart: every quarter note is two notes at once, moving together.',
+  },
+  {
+    id: 'jingle-bells-d', title: 'Jingle Bells (in D, with sharps)', composer: 'James Lord Pierpont', chapter: 18, key: 'C', time: [4, 4], bpm: 100,
+    rh: 'F#4q F#4q F#4h | F#4q F#4q F#4h | F#4q A4q D4q. E4e | F#4w | G4q G4q G4q. G4e | G4q F#4q F#4q F#4e F#4e | F#4q E4q E4q F#4q | E4h A4h | '
+      + 'F#4q F#4q F#4h | F#4q F#4q F#4h | F#4q A4q D4q. E4e | F#4w | G4q G4q G4q. G4e | G4q F#4q F#4q F#4e F#4e | A4q A4q G4q E4q | D4w',
+    note: 'No key signature: every F♯ is written. One ♯ lasts to the bar line, so only the first F in each bar has the sign.',
+  },
+  {
+    id: 'lightly-row-f', title: 'Lightly Row (in F)', composer: 'Traditional', chapter: 20, key: 'F', time: [4, 4], bpm: 80,
+    rh: 'C5q A4q A4h | Bb4q G4q G4h | F4q G4q A4q Bb4q | C5q C5q C5h | C5q A4q A4h | Bb4q G4q G4h | F4q A4q C5q C5q | F4w | '
+      + 'G4q G4q G4q G4q | G4q A4q Bb4h | A4q A4q A4q A4q | A4q Bb4q C5h | C5q A4q A4h | Bb4q G4q G4h | F4q A4q C5q C5q | F4w',
+    lh: 'F3w | C3w | F3w | F3w | F3w | C3w | F3w | F3h F2h | C3w | C3w | F3w | F3w | F3w | C3w | F3w | F2w',
+    note: 'F major: the flat in the key signature makes every B a B♭.',
+  },
+  {
+    id: 'ode-d', title: 'Ode to Joy (in D)', composer: 'Beethoven', chapter: 21, key: 'D', time: [4, 4], bpm: 80,
+    rh: 'F#4q F#4q G4q A4q | A4q G4q F#4q E4q | D4q D4q E4q F#4q | F#4q. E4e E4h | F#4q F#4q G4q A4q | A4q G4q F#4q E4q | D4q D4q E4q F#4q | E4q. D4e D4h',
+    lh: 'D3w | A2h C#3h | D3h F#3h | A2h C#3h | D3w | A2h C#3h | D3h F#3h | A2h D3h',
+    note: 'D major: two sharps in the key signature, F♯ and C♯. The left hand plays the C♯.',
+  },
+  {
+    id: 'au-clair-dyads', title: 'Au clair de la lune (two notes at once)', composer: 'Traditional', chapter: 24, key: 'C', time: [4, 4], bpm: 70,
+    rh: '[E4 C5]q [E4 C5]q [E4 C5]q [B4 D5]q | [C5 E5]h [B4 D5]h | [E4 C5]q [C5 E5]q [B4 D5]q [B4 D5]q | [E4 C5]w | [E4 C5]q [E4 C5]q [E4 C5]q [B4 D5]q | [C5 E5]h [B4 D5]h | [E4 C5]q [C5 E5]q [B4 D5]q [B4 D5]q | [E4 C5]w | '
+      + 'D5q D5q D5q D5q | [F4 A4]h [F4 A4]h | D5q C5q B4q A4q | G4w | [E4 C5]q [E4 C5]q [E4 C5]q [B4 D5]q | [C5 E5]h [B4 D5]h | [E4 C5]q [C5 E5]q [B4 D5]q [B4 D5]q | [E4 C5]w',
+    lh: '[C3 G3]w | [C3 G3]h [G2 D3]h | [C3 G3]h [G2 D3]h | [C3 G3]w | [C3 G3]w | [C3 G3]h [G2 D3]h | [C3 G3]h [G2 D3]h | [C3 G3]w | '
+      + '[G2 D3]w | [D3 A3]w | [G2 D3]w | [G2 D3]w | [C3 G3]w | [C3 G3]h [G2 D3]h | [C3 G3]h [G2 D3]h | [C3 G3]w',
+    note: 'The right hand plays 3rds (C–E, B–D) and 6ths (E–C) on one stem; the left hand plays 5ths.',
   },
   {
     id: 'amazing-grace', title: 'Amazing Grace', composer: 'Traditional (tune "New Britain", 1829)', chapter: 12, key: 'C', time: [3, 4], bpm: 80, pickup: 1,

@@ -684,3 +684,20 @@ test('harmony: chord shapes, close voice-leading and progressions', async () => 
     if (id === 27) assert.ok(waltz > 50 && alberti > 50, `chapter 27: ${waltz} waltzes, ${alberti} broken or Alberti`);
   }
 });
+
+test('songs: each song only uses notes the course has taught by its chapter', () => {
+  const nm = m => 'C C#D D#E F F#G G#A A#B '.substr((m % 12) * 2, 2).trim() + (Math.floor(m / 12) - 1);
+  for (const s of SONGS.filter(x => CHAPTERS[x.chapter])) {
+    const taught = new Set(CHAPTERS.slice(0, s.chapter + 1).flatMap(c => (c.items ?? []).map(it => `${it.clef}:${it.midi}`)));
+    const ex = parseSong(s);
+    // a sharp or flat that comes from the key signature (no sign by the note) reads as its line or space: that is what must be taught
+    const en = engrave(ex);
+    const known = (e, i) => taught.has(`${e.clef}:${e.midi}`) || (e.alter && !en.notes[i].acc && taught.has(`${e.clef}:${e.midi - e.alter}`));
+    const missing = [...new Set(ex.events.filter((e, i) => !e.rest && !known(e, i)).map(e => `${e.clef} ${nm(e.midi)}`))];
+    assert.deepEqual(missing, [], `${s.title} (chapter ${s.chapter})`);
+    // rhythm: eighths from chapter 9, 3/4 from 10, dots and ties from 11
+    if (s.chapter < 9) assert.ok(ex.events.every(e => e.dur >= 1), `${s.title}: eighths before chapter 9`);
+    if (s.chapter < 10) assert.deepEqual(ex.time, [4, 4], `${s.title}: 3/4 before chapter 10`);
+    if (s.chapter < 11) assert.ok(ex.events.every(e => !e.tie && ![1.5, 3, 0.75].includes(e.dur)), `${s.title}: dots or ties before chapter 11`);
+  }
+});

@@ -235,3 +235,23 @@ main.stats { max-width: 1180px; }
 .reward { background: linear-gradient(135deg, #2b2410, #1d2a36); border: 1px solid var(--gold); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
 .reward h2 { margin: 0 0 4px; color: var(--gold); }
 .songstep .n { background: var(--gold); color: #1a1a1a; }
+/* the page (chapters 31-32): two lines of music, one above the other */
+.stage.page { display: flex; flex-direction: column; }
+.stage.page canvas.pageline { flex: 1 1 0; height: auto; min-height: 0; }
+.stage.page canvas.pageline + canvas.pageline { border-top: 1px dashed #d8d0bd; }
+.game.paged .stage { min-height: 62vh; }
+
+/* the map in parts */
+.part { margin: 22px 0 8px; }
+.part > summary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; cursor: pointer; list-style: none; padding: 12px 16px; border-radius: 10px; background: #1B1F23; border: 1px solid #2E3338; }
+.part > summary::-webkit-details-marker { display: none; }
+.part > summary::before { content: '▸'; color: var(--dim); transition: transform .15s; }
+.part[open] > summary::before { transform: rotate(90deg); }
+.part .pnum { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent2); font-weight: 700; }
+.part .pname { font-size: 20px; font-weight: 700; color: var(--text); }
+.part .prange, .part .pdone { color: var(--dim); font-size: 14px; }
+.part .pbar { width: 90px; height: 6px; border-radius: 3px; background: #2E3338; overflow: hidden; }
+.part .pbar i { display: block; height: 100%; background: var(--accent2); border-radius: 3px; }
+.part.finished .pdone { color: var(--good, #6FCF97); }
+.part.ahead > summary { opacity: .75; }
+.part .pabout { color: var(--dim); margin: 10px 4px 4px; }

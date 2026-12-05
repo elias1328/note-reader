@@ -42,6 +42,8 @@ export class StaffView {
     this.keyX = (this.kind === 'grand' ? SP * 1.6 : SP * 1.3) + SP * 2.9;   // where the key signature starts
     this.panel = SP * (this.kind === 'grand' ? 4.8 : 4.2) + (nKey ? SP * (0.4 + nKey * 0.8) : 0);
     this.playX = Math.max(this.panel + SP * 4.5, this.W * 0.28);
+    // a line of a page: the notes stand still and the line's bars fill the width
+    if (this.page) { this.pageOff = this.panel - SP * 0.8; this.U = (this.W - SP - this.pageOff - SP * 3.2 - SP * 1.6) / Math.max(1, this.ex?.totalBeats ?? 4); }
   }
 
   y(pos, clef) { return clef === 'rhythm' ? this.bottom.rhythm : this.bottom[clef] - (pos * this.SP) / 2; }
@@ -89,13 +91,15 @@ export class StaffView {
   frame(beat, fx, goldBars, now, ghosts = []) {
     const g = this.g, eng = this.eng, ev = this.ex.events;
     g.fillStyle = COLORS.paper; g.fillRect(0, 0, this.W, this.H);
-    const off = Math.round((this.playX - this.scrollX(beat)) * 2) / 2;
+    // page: the music stands still and `beat` is the cursor (null: not on this line)
+    const off = this.page ? this.pageOff : Math.round((this.playX - this.scrollX(beat)) * 2) / 2;
     const X = x => x + off, visible = x => x > this.panel - 60 && x < this.W + 60;
     this.barX.forEach(b => { if (goldBars.has(b.bar)) { g.fillStyle = 'rgba(226,178,58,0.18)'; g.fillRect(X(b.start), 0, b.x - b.start, this.H); } });
     this.drawStaffLines(0, this.W);
-    this.timeSig(X(this.SP * 1.2));
+    if (this.ex.showTime !== false) this.timeSig(X(this.SP * 1.2));
     g.strokeStyle = COLORS.ink; g.lineWidth = 1.3;
-    this.barX.forEach((b, i) => this.barline(X(b.x), i === this.barX.length - 1));
+    this.barX.forEach((b, i) => this.barline(X(b.x), i === this.barX.length - 1 && this.ex.finalBar !== false));
+    this.barMarks(X);
     // rests (a rest that fills its bar sits in the middle of the bar)
     this.slots.forEach((s, i) => {
       if (!s.e.rest) return;
@@ -124,9 +128,76 @@ export class StaffView {
       const xa = X(this.slots[a].head), xb = X(this.slots[b].head);
       if (visible(xa) || visible(xb)) this.tie(xa, xb, eng.notes[a].pos, ev[a].clef, eng.groups[eng.notes[a].group]?.up);
     });
-    g.fillStyle = COLORS.playhead; g.fillRect(this.playX - 1.5, 0, 3, this.H);
-    this.drawGhosts(ghosts, this.playX, now);
+    (eng.slurs ?? []).forEach(([a, b]) => {
+      const xa = X(this.slots[a].head), xb = X(this.slots[b].head);
+      if (visible(xa) || visible(xb)) this.slur(a, b, xa, xb);
+    });
+    this.dynamics(X, visible);
+    if (this.page) {
+      if (beat != null) {
+        const cx = X(this.xAt(beat));
+        g.fillStyle = COLORS.playhead; g.globalAlpha = 0.85; g.fillRect(cx - 1.5, 0, 3, this.H); g.globalAlpha = 1;
+        this.drawGhosts(ghosts, cx, now);
+      }
+    } else {
+      g.fillStyle = COLORS.playhead; g.fillRect(this.playX - 1.5, 0, 3, this.H);
+      this.drawGhosts(ghosts, this.playX, now);
+    }
     this.drawPanel();
+  }
+
+  // ---------- markings (chapter 31 on) ----------
+  /** A slur: a curve over (or under) the notes from a to b, on the side away from the stems. */
+  slur(a, b, xa, xb) {
+    const g = this.g, SP = this.SP, eng = this.eng, na = eng.notes[a], nb = eng.notes[b], clef = this.ex.events[a].clef;
+    const up = eng.groups[na.group]?.up;   // stems up: the slur goes under the notes
+    const d = up ? 1 : -1;
+    const ya = this.y(na.pos, clef) + d * SP * 1.1, yb = this.y(nb.pos, clef) + d * SP * 1.1;
+    const between = this.ex.events.map((e, i) => i).filter(i => i > a && i < b && this.ex.events[i].clef === clef && !this.ex.events[i].rest).map(i => this.y(eng.notes[i].pos, clef) + d * SP * 1.1);
+    const extreme = up ? Math.max(ya, yb, ...between) : Math.min(ya, yb, ...between);
+    const h = d * (SP * 0.9 + Math.abs(extreme - (ya + yb) / 2));
+    g.fillStyle = COLORS.ink; g.beginPath(); g.moveTo(xa, ya);
+    g.bezierCurveTo(xa + (xb - xa) * 0.25, ya + h, xb - (xb - xa) * 0.25, yb + h, xb, yb);
+    g.bezierCurveTo(xb - (xb - xa) * 0.25, yb + h - d * SP * 0.25, xa + (xb - xa) * 0.25, ya + h - d * SP * 0.25, xa, ya);
+    g.fill();
+  }
+  /** p, mf, f: under the treble staff (between the staves of a grand staff), where they change. */
+  dynamics(X, visible) {
+    const g = this.g, SP = this.SP, done = new Set();
+    this.ex.events.forEach((e, i) => {
+      if (!e.dynMark || e.rest || done.has(e.beat)) return;
+      done.add(e.beat);
+      const x = X(this.slots[i].head);
+      if (!visible(x)) return;
+      const y = this.kind === 'grand' ? (this.staffBottom('treble') + this.staffTop('bass')) / 2 : this.staffBottom(this.clefs()[0]) + SP * 2.6;
+      g.fillStyle = COLORS.ink; g.font = `italic bold ${SP * 1.5}px Georgia, "Times New Roman", serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(e.dynMark, x, y);
+    });
+  }
+  /** Repeat signs, 1st and 2nd endings, Fine and D.C. al Fine. */
+  barMarks(X) {
+    const marks = this.ex.barMarks;
+    if (!marks?.length) return;
+    const g = this.g, SP = this.SP, clefs = this.clefs(), top = this.staffTop(clefs[0]), bot = this.staffBottom(clefs.at(-1));
+    const dots = (x) => { g.fillStyle = COLORS.ink; for (const c of clefs) for (const p of [3, 5]) { g.beginPath(); g.arc(x, this.y(p, c), SP * 0.2, 0, Math.PI * 2); g.fill(); } };
+    const text = (t, x, align) => { g.fillStyle = COLORS.ink; g.font = `italic bold ${SP * 1.05}px Georgia, "Times New Roman", serif`; g.textAlign = align; g.textBaseline = 'bottom'; g.fillText(t, x, top - SP * 0.5); };
+    marks.forEach((m, bar) => {
+      const b = this.barX[bar];
+      if (!m || !b) return;
+      const xs = X(b.start), xe = X(b.x);
+      g.strokeStyle = COLORS.ink;
+      // (at the very start: after the time signature, before the first note)
+      if (m.repStart) { const x = Math.round(bar === 0 ? X(this.ex.showTime === false ? SP * 1.6 : SP * 3.0) : xs + SP * 0.3); g.lineWidth = 4; line(g, x, top, x, bot); g.lineWidth = 1.5; line(g, x + 5, top, x + 5, bot); dots(x + 10); }
+      if (m.repEnd) { const x = Math.round(xe); g.fillStyle = COLORS.paper; g.fillRect(x - 3, top - 1, 12, bot - top + 2); g.lineWidth = 1.5; line(g, x - 2, top, x - 2, bot); g.lineWidth = 4; line(g, x + 4, top, x + 4, bot); dots(x - 8); }
+      if (m.volta) {
+        const y = top - SP * 3.2;
+        g.lineWidth = 1.5; line(g, xs + 4, y + SP * 1.3, xs + 4, y); line(g, xs + 4, y, xe - 6, y);
+        if (m.volta === 1) line(g, xe - 6, y, xe - 6, y + SP * 1.3);
+        g.fillStyle = COLORS.ink; g.font = `bold ${SP * 0.95}px system-ui`; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(`${m.volta}.`, xs + 8, y + SP * 0.2);
+      }
+      if (m.fine) text('Fine', xe, 'right');
+      if (m.dc) text('D.C. al Fine', xe, 'right');
+    });
   }
 
   drawStaffLines(x0, x1) {
@@ -203,8 +274,8 @@ export class StaffView {
     const grad = g.createLinearGradient(this.panel, 0, this.panel + fade, 0);
     grad.addColorStop(0, COLORS.paper); grad.addColorStop(1, 'rgba(247,243,234,0)');
     g.fillStyle = COLORS.paper; g.fillRect(0, 0, this.panel, this.H);
-    g.fillStyle = grad; g.fillRect(this.panel, 0, fade, this.H);
-    this.drawStaffLines(0, this.panel + fade);
+    if (!this.page) g.fillStyle = grad, g.fillRect(this.panel, 0, fade, this.H);
+    this.drawStaffLines(0, this.panel + (this.page ? 0 : fade));
     g.strokeStyle = COLORS.ink; g.lineWidth = 1.3;
     if (this.kind === 'grand') this.system();
     this.drawClefs(this.kind === 'grand' ? SP * 1.6 : SP * 1.3);
@@ -294,6 +365,10 @@ export class StaffView {
         line(g, sx, yHi + SP * 0.1, sx, end);
         for (let k = 0; k < flags; k++) this.flag(sx, end - k * SP * 0.8, -1, ink);
       }
+    }
+    if (notes.some(o => o.e.stacc)) {   // staccato: a dot by the head, on the side away from the stem
+      const yy = gr.up ? this.y(gr.lo, clef) + SP * 1.1 : this.y(gr.hi, clef) - SP * 1.1;
+      g.fillStyle = ink; g.beginPath(); g.arc(x, yy, SP * 0.2, 0, Math.PI * 2); g.fill();
     }
     for (const o of sorted) this.feedback(o.e, o.n, x + o.dx, this.y(o.n.pos, clef), o.f, now, clef);
   }

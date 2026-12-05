@@ -3,6 +3,7 @@
 // Endless: new bars keep arriving ahead of you (old ones are dropped behind), with a live pace.
 import { generate } from './generator.js';
 import { StaffView } from './render.js';
+import { PageView } from './page.js';
 import { itemKey, noteName, spell, spelledName } from './music.js';
 import { KeyboardView } from './keyboard.js';
 import { ghostTracker, isNewNote, hintUpdater } from './assist.js';
@@ -32,6 +33,7 @@ export function bestPace(times, w = PACE_WINDOW) {
 
 /** ex: a fixed piece (a song) instead of generated music. Songs are not chapter practice: onEnd gets the counts only. */
 export function startPractice({ root, ch, app, onEnd, bars = 4, endless = false, title = null, ex: given = null }) {
+  if (ch.page) endless = false;   // a page is a whole piece
   const { store, input } = app;
   const S = store.state.settings;
   const weightsNow = () => Object.fromEntries(ch.items.map((it, i) => [i, store.weakness(itemKey(it.midi, it.clef))]));
@@ -42,14 +44,14 @@ export function startPractice({ root, ch, app, onEnd, bars = 4, endless = false,
   let notes = noteList(ex);
   const HINT = `Play the note at the blue line (a chord: all its notes, in any order). Rests are skipped. Esc = ${endless ? 'stop and see how it went' : 'stop'}`;
   root.innerHTML = `
-    <div class="game">
+    <div class="game${ex.page ? ' paged' : ''}">
       <div class="hud"><span>${title ?? `${ch.id}. ${ch.name} · Practice${endless ? ' · endless' : ''}`}</span><span id="pos"></span><span class="acc" id="acc">${endless ? '' : 'no clock: the music waits for you'}</span></div>
       <div class="stage"><canvas id="cv"></canvas></div>
       <div class="hint" id="hint">${HINT}</div>
       <div id="kb"></div>
     </div>`;
   const $ = id => root.querySelector('#' + id);
-  const view = new StaffView($('cv'), ch.staff);
+  const view = ex.page ? new PageView($('cv').parentElement, ch.staff) : new StaffView($('cv'), ch.staff);
   view.layout(ex);
   const onResize = () => view.resize();
   window.addEventListener('resize', onResize);

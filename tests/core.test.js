@@ -32,7 +32,7 @@ test('generator: 1000 seeds per chapter obey the rules', () => {
       const notes = ex.events.filter(e => !e.rest);
       if (ch.mode === 'rhythm') continue;
       notes.forEach(e => assert.ok(allowed.has(`${e.clef}:${e.midi}`), `ch ${ch.id}: note ${e.clef}:${e.midi} not allowed`));
-      const v = ch.variants?.find(x => x.key === ex.key) ?? ch;   // a chapter in two keys: this piece's key
+      const v = { ...ch, ...(ch.variants?.[ex.variant] ?? {}) };   // a chapter in several keys or times: this piece's
       const home = typeof v.home === 'object' ? v.home?.[notes.at(-1).clef] : v.home;
       const low = home ?? Math.min(...v.items.filter(i => i.clef === notes.at(-1).clef).map(i => i.midi));
       if (ch.mode === 'landmarks') assert.equal(notes.at(-1).midi, 60, 'landmarks end on middle C');
@@ -372,7 +372,7 @@ test('progress: chapter progress runs 0..1 through lesson, practice, tempo steps
 import { appendEx, dropBars, bestPace } from '../src/practice.js';
 
 test('endless practice: open pieces flow on, join and trim cleanly', () => {
-  for (const ch of CHAPTERS.filter(c => c.items)) {
+  for (const ch of CHAPTERS.filter(c => c.items && !c.page)) {   // (page chapters are whole pieces: no endless practice)
     for (let seed = 1; seed <= 200; seed++) {
       const a = generate(ch, { seed, bars: 4, open: true, variant: 0 });   // endless practice keeps one key and one time
       const lastA = a.events.filter(e => !e.rest).at(-1).midi;
@@ -699,5 +699,32 @@ test('songs: each song only uses notes the course has taught by its chapter', ()
     if (s.chapter < 9) assert.ok(ex.events.every(e => e.dur >= 1), `${s.title}: eighths before chapter 9`);
     if (s.chapter < 10) assert.deepEqual(ex.time, [4, 4], `${s.title}: 3/4 before chapter 10`);
     if (s.chapter < 11) assert.ok(ex.events.every(e => !e.tie && ![1.5, 3, 0.75].includes(e.dur)), `${s.title}: dots or ties before chapter 11`);
+  }
+});
+
+import { playOrder, unroll } from '../src/notation.js';
+test('repeats, endings and D.C. al Fine: the order bars are played in', () => {
+  assert.deepEqual(playOrder(4, [null, null, null, { repEnd: true }]), [0, 1, 2, 3, 0, 1, 2, 3]);
+  assert.deepEqual(playOrder(5, [null, null, null, { volta: 1, repEnd: true }, { volta: 2 }]), [0, 1, 2, 3, 0, 1, 2, 4]);
+  assert.deepEqual(playOrder(8, [null, null, null, { fine: true }, null, null, null, { dc: true }]), [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3]);
+  assert.deepEqual(playOrder(4, [null, { repEnd: true }, { repStart: true }, { repEnd: true }]), [0, 1, 0, 1, 2, 3, 2, 3]);
+  // a parsed score unrolls to the same order, every played note pointing at its written one
+  const ex = unroll(parseSong({ id: 't', time: [4, 4], rh: 'C4h D4h | [1 E4w :| [2 G4w' }));
+  assert.deepEqual(ex.order.map(o => o.w), [0, 1, 0, 2]);
+  assert.equal(ex.totalBeats, 16);
+  assert.deepEqual(ex.events.map(e => ex.written.events[e.w].midi), ex.events.map(e => e.midi));
+});
+
+test('page chapters: every generated piece has a form and plays through in whole bars', () => {
+  for (const id of [31, 32]) {
+    const ch = CHAPTERS.find(c => c.id === id);
+    for (let seed = 1; seed <= 30; seed++) {
+      const ex = generate(ch, { seed, bpm: 60, variant: ch.variants ? seed % ch.variants.length : null });
+      assert.ok(ex.page && ex.written && ex.order.length > ex.written.bars - 1, `ch${id} seed ${seed}`);
+      assert.ok(ex.order.length >= ex.written.bars, `ch${id} seed ${seed}: order ${ex.order.length}`);
+      let at = 0;
+      for (const o of ex.order) { assert.ok(Math.abs(o.start - at) < 1e-6); at += o.len; }
+      assert.ok(Math.abs(at - ex.totalBeats) < 1e-6);
+    }
   }
 });

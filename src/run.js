@@ -4,6 +4,7 @@ import { tempoFor, WINDOWS } from './chapters.js';
 import { Judge } from './judge.js';
 import { Scorer, summarize, isGatePass } from './score.js';
 import { StaffView } from './render.js';
+import { PageView } from './page.js';
 import { itemKey, noteName } from './music.js';
 import { KeyboardView } from './keyboard.js';
 import { ghostTracker, keyHints, hintUpdater } from './assist.js';
@@ -41,7 +42,7 @@ export function startRun({ root, ch, mode, app, onEnd, ex: given = null, bpm: ch
   const modeLabel = { comfortable: 'Comfortable', stretch: 'Stretch', push: 'Push me', testout: 'Test-out', song: 'Song', custom: 'Your tempo' }[mode];
 
   root.innerHTML = `
-    <div class="game" id="game">
+    <div class="game${ex.page ? ' paged' : ''}" id="game">
       <div class="hud">
         <span>${isSong ? ch.name : `${ch.id}. ${ch.name}`}</span>
         <span>${bpm} BPM · ${modeLabel}${canFail ? ' · can fail' : ''}</span>
@@ -54,7 +55,7 @@ export function startRun({ root, ch, mode, app, onEnd, ex: given = null, bpm: ch
       <div class="hint">Esc = stop · ${ch.rhythmOnly ? 'any key counts: play on the beat, hold long notes, stay silent on rests' : 'read the note, play it on the beat, keep going after mistakes'}</div>
     </div>`;
   const $ = id => root.querySelector('#' + id);
-  const view = new StaffView($('cv'), ch.staff);
+  const view = ex.page ? new PageView($('cv').parentElement, ch.staff) : new StaffView($('cv'), ch.staff);
   view.layout(ex);
   const onResize = () => view.resize();
   window.addEventListener('resize', onResize);
@@ -92,6 +93,8 @@ export function startRun({ root, ch, mode, app, onEnd, ex: given = null, bpm: ch
   // After a mistake, the right note is played once, softly, so your ear learns it (feedback, never a prompt).
   // It is skipped if you already found the right key: two copies of one note a moment apart sound like a stutter.
   const heldKeys = new Set(), lastOn = new Map(), ghostTimers = new Set();
+  // markings: how hard each played note was struck (MIDI velocity) and how long it was held
+  const lastVel = new Map(), played = [];   // played[i] = {vel, midi (from a MIDI keyboard?), on, off}
   function ghost(i) {
     const n = noteFor(i);
     if (ch.rhythmOnly || mode === 'testout' || settings.correctNote === false) return;
@@ -110,6 +113,7 @@ export function startRun({ root, ch, mode, app, onEnd, ex: given = null, bpm: ch
     if (ev.kind === 'hit') {
       const n = noteFor(i), key = ch.rhythmOnly ? null : itemKey(n.midi, n.clef);
       fx[evIndex[i]] = { state: 'hit', timing: ev.timing, delta: ev.delta, at: now, name: key && mode !== 'testout' && store.showNameAfterHit(key) };
+      played[i] = { ...(lastVel.get(n.midi) ?? {}), on: now, off: null };
       record(i, true);
       store.recordTiming(ev.timing, ev.delta);
     } else if (ev.kind === 'wrong') {
@@ -125,7 +129,12 @@ export function startRun({ root, ch, mode, app, onEnd, ex: given = null, bpm: ch
     if (ended || T0 == null) return;
     const now = performance.now();
     if (e.type === 'pedal') { pedal = e.down; return; }
-    if (e.type === 'on') { heldKeys.add(e.midi); lastOn.set(e.midi, now); } else if (e.type === 'off') heldKeys.delete(e.midi);
+    if (e.type === 'on') { heldKeys.add(e.midi); lastOn.set(e.midi, now); lastVel.set(e.midi, { vel: e.velocity, midi: e.source === 'midi' }); }
+    else if (e.type === 'off') {
+      heldKeys.delete(e.midi);
+      const k = played.findLastIndex((p, i) => p && p.off == null && notes[i].midi === e.midi);
+      if (k >= 0) played[k].off = now;
+    }
     const rel = e.t - lat - T0;
     if (e.type === 'on') handle(judge.noteOn(e.midi, rel), now);   // the sound itself is played by main.js
     else if (e.type === 'off') {
@@ -156,7 +165,7 @@ export function startRun({ root, ch, mode, app, onEnd, ex: given = null, bpm: ch
     view.frame(beat, fx, goldBars, now, ghosts.list(now));
     // keyboard hints: start note during the count-in, then only brand-new notes
     let nextIdx = judge.first; while (nextIdx < notes.length && judge.results[nextIdx]) nextIdx++;
-    const hints = keyHints({ ch, store, countIn: beat < 0, first: notes[0], next: notes[nextIdx], key: ex.key });
+    const hints = keyHints({ ch, store, countIn: beat < 0, first: notes[0], next: notes[nextIdx], variant: ex.variant });
     setHints(hints);
     // HUD
     const count = $('count');
@@ -186,6 +195,25 @@ export function startRun({ root, ch, mode, app, onEnd, ex: given = null, bpm: ch
     raf = requestAnimationFrame(loop);
   });
 
+  /** How the markings went (not part of the grade): staccato notes short, and p softer than f (needs a MIDI keyboard). */
+  function markingNotes() {
+    const out = [];
+    const st = notes.map((n, i) => i).filter(i => notes[i].event.stacc && played[i]?.off != null);
+    if (st.length >= 2) {
+      const short = st.filter(i => played[i].off - played[i].on < Math.max(160, notes[i].durMs * 0.6)).length;
+      out.push(`Staccato: ${short} of ${st.length} dotted notes short${short >= st.length * 0.75 ? ' ✓' : '. Let go sooner: bounce off the key'}.`);
+    }
+    const byDyn = {};
+    notes.forEach((n, i) => { if (n.event.dyn && played[i]?.midi && played[i].vel) (byDyn[n.event.dyn] ??= []).push(played[i].vel); });
+    const levels = ['pp', 'p', 'mp', 'mf', 'f', 'ff'].filter(l => byDyn[l]?.length >= 2);
+    if (levels.length >= 2) {
+      const avg = l => Math.round(byDyn[l].reduce((a, b) => a + b, 0) / byDyn[l].length);
+      const ok = levels.every((l, k) => k === 0 || avg(l) >= avg(levels[k - 1]) + 6);
+      out.push(`Dynamics (how hard you struck the keys, 1-127): ${levels.map(l => `${l} ${avg(l)}`).join(' · ')}${ok ? ' ✓' : `. Make the difference bigger: ${levels[0]} lighter, ${levels.at(-1)} stronger`}.`);
+    } else if (notes.some(n => n.event.dynMark) && !played.some(p => p?.midi)) out.push('Dynamics (p, mf, f) can only be checked with a MIDI keyboard that senses how hard you play: read them anyway.');
+    return out;
+  }
+
   function finish(aborted, failed = false) {
     if (ended) return;
     ended = true;
@@ -201,11 +229,11 @@ export function startRun({ root, ch, mode, app, onEnd, ex: given = null, bpm: ch
     if (isSong) {
       const passed = !failed && summary.accuracy >= 92;
       const isBest = store.recordSongRun(ch.songId, { accuracy: summary.accuracy, bpm, streak: scorer.maxStreak, passed });
-      return onEnd({ song: true, summary, scorer, msgs: [], failed, gatePass, bpm, mode, reachedBar, bars: ex.bars, isBest, passed, ms });
+      return onEnd({ song: true, summary, scorer, msgs: markingNotes(), failed, gatePass, bpm, mode, reachedBar, bars: ex.bars, isBest, passed, ms });
     }
     const chState = store.chapter(ch.id);
     if (failed) chState.furthest = Math.max(chState.furthest || 0, reachedBar);
-    const msgs = store.applyRun(ch.id, { mode, summary, gatePass, bpm, failed, streak: scorer.maxStreak, score: scorer.points, ms });
+    const msgs = [...store.applyRun(ch.id, { mode, summary, gatePass, bpm, failed, streak: scorer.maxStreak, score: scorer.points, ms }), ...markingNotes()];
     const trouble = Object.entries(runTrouble).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
     const confusions = Object.entries(runConf).sort((a, b) => b[1] - a[1]).slice(0, 3);
     onEnd({ summary, scorer, msgs, failed, gatePass, bpm, mode, reachedBar, bars: ex.bars, furthest: chState.furthest, trouble, confusions, seed: ex.seed });

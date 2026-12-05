@@ -1,5 +1,5 @@
 // Generates fresh, musical exercises so the player can never memorise them.
-import { playable } from './notation.js';
+import { playable, unroll } from './notation.js';
 import { makeRng } from './rng.js';
 import { harmonize } from './harmony.js';
 
@@ -13,6 +13,7 @@ import { harmonize } from './harmony.js';
 export function generate(ch, { seed = Date.now(), bpm = ch.tempos?.[0] ?? 60, weights = null, bars = ch.bars, open = false, from = null, variant = null } = {}) {
   const rng = makeRng(seed);
   if (ch.variants) ({ ch, weights } = inVariant(ch, weights, variant ?? rng.int(ch.variants.length)));
+  if (ch.forms) return withForm(ch, { seed, bpm, weights, from }, rng);
   const time = ch.time ?? [4, 4], L = (time[0] * 4) / time[1];
   // 1. rhythm: one cell per bar, phrases of 4 bars end on a cadence cell
   const rhythm = [];
@@ -46,15 +47,84 @@ export function generate(ch, { seed = Date.now(), bpm = ch.tempos?.[0] ?? 60, we
   events.forEach(e => { if (e.rest) e.clef = e.clef ?? clef; else clef = e.clef; });
   // 3. ties (chapter 11 on): join a note to the next one, over the bar line or over the middle of the bar
   if (ch.ties) addTies(events, rng, ch.ties, L);
-  return { seed, bpm, chapter: ch.id, beatsPerBar: L, time, key: ch.key ?? 0, bars, totalBeats: beat, events };
+  return { seed, bpm, chapter: ch.id, beatsPerBar: L, time, key: ch.key ?? 0, variant: ch.variantIndex ?? null, ...(ch.keyName ? { keyName: ch.keyName } : {}), bars, totalBeats: beat, events };
 }
 
 /** One key of a chapter in several keys: its own items (weights follow the notes), key signature and home. */
 export function inVariant(ch, weights, k) {
-  const v = ch.variants[k % ch.variants.length];
-  if (!v.items) return { ch: { ...ch, ...v, variants: null }, weights };   // same notes, another time or pattern
+  const v = ch.variants[k % ch.variants.length], variantIndex = k % ch.variants.length;
+  if (!v.items) return { ch: { ...ch, ...v, variants: null, variantIndex }, weights };   // same notes, another time or pattern
   const at = v.items.map(it => ch.items.findIndex(u => u.midi === it.midi && u.clef === it.clef));
-  return { ch: { ...ch, ...v, variants: null }, weights: weights && Object.fromEntries(at.map((i, j) => [j, weights[i] ?? 0])) };
+  return { ch: { ...ch, ...v, variants: null, variantIndex }, weights: weights && Object.fromEntries(at.map((i, j) => [j, weights[i] ?? 0])) };
+}
+
+// ---------- the page (chapters 31-32): a form with repeats, and markings ----------
+/** Bars a..b of a piece (renumbered from 0). */
+function sliceBars(ex, a, b) {
+  const evs = ex.events.filter(e => e.bar >= a && e.bar < b), shift = evs[0]?.beat ?? 0;
+  return { ...ex, bars: b - a, totalBeats: evs.reduce((t, e) => Math.max(t, e.beat + e.dur), 0) - shift, events: evs.map(e => ({ ...e, beat: e.beat - shift, bar: e.bar - a })) };
+}
+/** Pieces one after another. */
+function joinBars(...parts) {
+  const out = { ...parts[0], events: [], bars: 0, totalBeats: 0 };
+  for (const p of parts) {
+    out.events.push(...p.events.map(e => ({ ...e, beat: e.beat + out.totalBeats, bar: e.bar + out.bars })));
+    out.bars += p.bars; out.totalBeats += p.totalBeats;
+  }
+  return out;
+}
+const lastPitchOf = ex => ex.events.filter(e => !e.rest && e.clef === 'treble').at(-1)?.midi ?? null;
+
+/**
+ * A piece with a form, written as on a page and returned as played (see unroll):
+ * repeat: 4 bars, played twice; volta: 1st and 2nd endings; dc: A (to Fine) B, D.C. al Fine;
+ * binary: A and B, each repeated; long: 8 bars, then 8 more.
+ */
+function withForm(ch, opts, rng) {
+  const plain = { ...ch, forms: null };
+  let n = 0;
+  const part = (bars, open, from = null) => generate(plain, { ...opts, seed: (opts.seed + 7919 * ++n) >>> 0, bars, open, from });
+  const form = rng.pick(ch.forms), marks = [];
+  let written;
+  if (form === 'repeat') { written = part(4, false); marks[0] = { repStart: true }; marks[3] = { repEnd: true }; }
+  else if (form === 'volta') {
+    const a = part(4, false), first = part(1, true, lastPitchOf(sliceBars(a, 0, 3)));
+    written = joinBars(sliceBars(a, 0, 3), first, sliceBars(a, 3, 4));
+    marks[0] = { repStart: true }; marks[3] = { volta: 1, repEnd: true }; marks[4] = { volta: 2 };
+  } else if (form === 'dc') {
+    const a = part(4, false), b = part(4, true, lastPitchOf(a));
+    written = joinBars(a, b); marks[3] = { fine: true }; marks[7] = { dc: true };
+  } else if (form === 'binary') {
+    const a = part(4, false), b = part(4, false, lastPitchOf(a));
+    written = joinBars(a, b); marks[0] = { repStart: true }; marks[3] = { repEnd: true }; marks[4] = { repStart: true }; marks[7] = { repEnd: true };
+  } else written = joinBars(part(8, true), part(8, false));
+  written.barMarks = marks; written.form = form;
+  if (ch.markings) addMarkings(written, rng);
+  return unroll(written);
+}
+
+/** Dynamics at the start of each 4-bar phrase (and a change in the middle now and then), slurs over steps, staccato dots. */
+function addMarkings(ex, rng) {
+  const rh = ex.events.filter(e => e.clef === 'treble' && !e.rest), levels = ['p', 'mf', 'f'];
+  let last = null;
+  for (let b = 0; b < ex.bars; b += 2) {
+    if (b % 4 && rng.next() < 0.6) continue;   // a new phrase always says how loud
+    const first = rh.find(e => e.bar === b);
+    if (!first) continue;
+    const dyn = rng.pick(levels.filter(l => l !== last));
+    first.dynMark = dyn; last = dyn;
+    const lh = ex.events.find(e => e.clef === 'bass' && !e.rest && e.bar === b && e.beat === first.beat);
+    if (lh) lh.dynMark = dyn;
+  }
+  // slurs: two to four notes moving by step inside a bar; staccato: some single quarters and eighths outside slurs
+  for (let i = 0; i < rh.length - 1; i++) {
+    const run = [rh[i]];
+    while (run.length < 4 && rh[i + run.length] && rh[i + run.length].bar === rh[i].bar && Math.abs(rh[i + run.length].midi - run.at(-1).midi) <= 2 && rh[i + run.length].midi !== run.at(-1).midi && !rh[i + run.length].tie) run.push(rh[i + run.length]);
+    if (run.length >= 2 && rng.next() < 0.35) { run[0].slur = 'start'; run.at(-1).slurEnd = true; i += run.length - 1; continue; }
+    if (rh[i].dur <= 1 && !rh[i].tie && !rh[i + 1].tie && rng.next() < 0.2) rh[i].stacc = true;
+  }
+  const now = {};
+  for (const e of ex.events) { if (e.rest) continue; if (e.dynMark) now[e.clef] = e.dynMark; if (now[e.clef]) e.dyn = now[e.clef]; }
 }
 
 const itemWeight = (weights, i) => 1 + (weights?.[i] ?? 0);

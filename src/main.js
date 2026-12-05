@@ -1,5 +1,5 @@
 // App shell: screens, navigation and keyboard/MIDI menu control.
-import { CHAPTERS, tempoFor, PRACTICE_PASS, PLANNED, PARTS, chapterName } from './chapters.js';
+import { CHAPTERS, tempoFor, PRACTICE_PASS, PLANNED, PARTS, PART_ABOUT, partOf, chapterName } from './chapters.js';
 import { SONGS, parseSong, songChapter } from './songs.js';
 import { Store } from './stats.js';
 import { Input } from './input.js';
@@ -10,6 +10,7 @@ import { startRun } from './run.js';
 import { startDrill } from './drill.js';
 import { startOnboarding, startTutorial } from './onboard.js';
 import { runLesson, LESSONS } from './lessons.js';
+import { unroll } from './notation.js';
 import { startPractice } from './practice.js';
 import { startFreePlay } from './freeplay.js';
 import { notePool, staffFor } from './notepool.js';
@@ -68,16 +69,28 @@ function inputChip() {
 
 // ---------- map ----------
 function map() {
-  const cards = CHAPTERS.map(ch => {
+  const card = ch => {
     const st = store.chapter(ch.id), open = store.unlocked(ch.id);
     const steps = ch.tempos.map((t, i) => `<span class="${st.done || i < st.step ? 'passed' : i === st.step ? 'current' : ''}">${t}</span>`).join('<i>→</i>');
     const status = st.done ? '<span class="badge done">Complete</span>' : open && !st.lessonDone ? '<span class="badge">Start with the lesson</span>' : open && !store.canPlay(ch.id) ? '<span class="badge">Next: practice</span>' : open ? `<span class="badge">Tempo ${steps}${st.step === ch.tempos.length - 1 ? ` · gate ${st.topPasses}/3` : ''}</span>` : '<span class="badge locked">Locked: finish the chapter before, or test out</span>';
     const focus = open && !st.done && !CHAPTERS.slice(0, ch.id).some(c => store.unlocked(c.id) && !store.chapter(c.id).done) ? ' data-focus' : '';
     const sg = songsFor(ch.id), song = sg.length ? ` <span class="badge songb">♪ ${st.done ? '' : 'then '}${esc(sg.map(x => x.title).join(', '))}</span>` : '';
     return `<button class="chapter ${open ? '' : 'locked'}" data-ch="${ch.id}"${focus}><div class="num">${ch.id}</div><div><h3>${ch.name}</h3><p>${ch.goal}</p>${status}${song}</div></button>`;
+  };
+  // the chapters in parts: a part you are in (or haven't reached) is open, a finished one folds away
+  const cards = PARTS.map((name, i) => {
+    const chs = CHAPTERS.filter(ch => partOf(ch.id) === i);
+    if (!chs.length) return '';
+    const done = chs.filter(ch => store.chapter(ch.id).done).length, open = chs.some(ch => store.unlocked(ch.id));
+    const state = done === chs.length ? 'finished' : open ? 'current' : 'ahead';
+    const pct = Math.round((100 * done) / chs.length);
+    return `<details class="part ${state}" data-part="${i}"${state === 'finished' ? '' : ' open'}><summary>
+        <span class="pnum">Part ${i + 1}</span><span class="pname">${esc(name)}</span><span class="prange">Chapters ${chs[0].id}–${chs.at(-1).id}</span>
+        <span class="grow"></span><span class="pdone">${state === 'finished' ? '✓ Finished' : `${done} / ${chs.length} done`}</span><span class="pbar"><i style="width:${pct}%"></i></span>
+      </summary><p class="pabout">${esc(PART_ABOUT[i] ?? '')}</p>${chs.map(card).join('')}</details>`;
   }).join('');
   show(`<header><h1>Note Reader</h1>${inputChip()}<span class="grow"></span>${levelChip()}<button class="secondary" id="tut">Tutorial</button><button class="secondary" id="free">Free play</button><button class="secondary" id="songs">Songs</button><button class="secondary" id="nd">Note drill</button><button class="secondary" id="stats">Stats</button><button class="secondary" id="settings">Settings</button></header>
-    <main class="map"><p class="intro">Each chapter has three steps: <b>1. Lesson</b> (what is new), <b>2. Practice</b> (the music waits for you) and <b>3. Play</b> (with the beat). The tutorial and free play are always here: use them as often as you like. Real music is under <b>Songs</b>.</p>${cards}${comingNext()}</main>${footer()}`);
+    <main class="map"><p class="intro">Each chapter has three steps: <b>1. Lesson</b> (what is new), <b>2. Practice</b> (the music waits for you) and <b>3. Play</b> (with the beat). The tutorial and free play are always here: use them as often as you like. Real music is under <b>Songs</b>. The chapters come in six parts; a finished part folds away (click it to open it again).</p>${cards}${comingNext()}</main>${footer()}`);
   root.querySelectorAll('.chapter').forEach(b => (b.onclick = () => chapter(CHAPTERS[+b.dataset.ch])));
   root.querySelector('#tut').onclick = () => tutorial();
   root.querySelector('#free').onclick = () => freePlay();
@@ -90,6 +103,7 @@ function map() {
 /** The chapters still to come, by part: the whole road from here to reading a real page. */
 function comingNext() {
   const parts = PARTS.map((name, i) => ({ name, chs: PLANNED.filter(p => p.part === i) })).filter(p => p.chs.length);
+  if (!parts.length) return '';
   return `<section class="coming"><h2>Coming next <small>being built: the road from here to reading a real page with both hands</small></h2>
     ${parts.map(p => `<h3>${esc(p.name)}</h3><ol start="${p.chs[0].id}">${p.chs.map(c => `<li value="${c.id}"><b>${esc(c.name)}</b> <span>${esc(c.goal)}</span></li>`).join('')}</ol>`).join('')}
     <p class="small">Each new chapter gets a lesson, practice and play like the ones above. Songs that need them can already be tried under <b>Songs</b>.</p></section>`;
@@ -98,6 +112,8 @@ function comingNext() {
 // ---------- songs ----------
 /** The songs a chapter earns: real pieces that use what it teaches (the reward for finishing it). */
 const songsFor = id => SONGS.filter(sg => sg.chapter === id);
+/** A song as played: with repeat signs or D.C., the bars in play order, on a page. */
+const playedSong = (sg, o) => { const ex = parseSong(sg, o); return ex.barMarks?.some(m => m && (m.repEnd || m.dc)) ? unroll(ex) : ex; };
 const songReady = sg => sg.chapter == null ? true : CHAPTERS[sg.chapter] ? store.unlocked(sg.chapter) : CHAPTERS.every(c => store.chapter(c.id).done);
 function songs() {
   const list = [...SONGS].sort((a, b) => a.chapter - b.chapter);
@@ -248,7 +264,7 @@ function songPage(sg, hands = null, note = '') {
 }
 function songPractice(sg, hands) {
   if (!ready()) return;
-  const ex = parseSong(sg, { hands, bpm: 60 }), ch = songChapter(sg, ex);
+  const ex = playedSong(sg, { hands, bpm: 60 }), ch = songChapter(sg, ex);
   show('', { menu: false });
   startPractice({ root, ch, app, ex, title: `${sg.title} · Practice`, onEnd: res => {
     if (res.aborted) return songPage(sg, hands);
@@ -257,7 +273,7 @@ function songPractice(sg, hands) {
 }
 function songPlay(sg, hands, bpm) {
   if (!ready()) return;
-  const ex = parseSong(sg, { hands, bpm }), ch = songChapter(sg, ex);
+  const ex = playedSong(sg, { hands, bpm }), ch = songChapter(sg, ex);
   show('', { menu: false });
   startRun({ root, ch, mode: 'song', ex, app, onEnd: res => (res.aborted ? songPage(sg, hands) : songResults(sg, hands, res)) });
 }
@@ -313,11 +329,11 @@ function chapter(ch, note = '') {
       <div class="${stepCls(st.lessonDone, nextStep === 1)}"><h2><span class="n">1</span> Lesson <small>what is new, explained, and you try it</small></h2>
         <div class="row"><button id="lesson" class="${nextStep === 1 ? '' : 'secondary'}"${nextStep === 1 ? ' data-focus' : ''}>${st.lessonDone ? 'Lesson again' : 'Start the lesson'}</button></div></div>
       ${hasPractice ? `<div class="${stepCls(st.practiceDone || st.done, nextStep === 2)}"><h2><span class="n">2</span> Practice <small>real music, but it waits for every note · no clock</small></h2>
-        <div class="row"><button id="practice" class="${nextStep === 2 ? '' : 'secondary'}"${nextStep === 2 ? ' data-focus' : ''} ${st.lessonDone || st.done ? '' : 'disabled'}>Practice · 4 bars</button>
-        <button id="pendless" class="secondary" ${st.lessonDone || st.done ? '' : 'disabled'}>Practice · endless <small>go faster and faster</small></button>
+        <div class="row"><button id="practice" class="${nextStep === 2 ? '' : 'secondary'}"${nextStep === 2 ? ' data-focus' : ''} ${st.lessonDone || st.done ? '' : 'disabled'}>Practice · ${ch.page ? 'a whole piece' : '4 bars'}</button>
+        ${ch.page ? '' : `<button id="pendless" class="secondary" ${st.lessonDone || st.done ? '' : 'disabled'}>Practice · endless <small>go faster and faster</small></button>`}
         ${ch.items ? '<button id="drill" class="secondary">Note drill · one note at a time</button>' : ''}</div>
         <p class="small">${st.practiceDone || st.done ? 'Passed. Come back any time.' : `Get ${Math.round(100 * PRACTICE_PASS)}% right on the first try to unlock Play. Repeat it as often as you like.`}</p></div>` : ''}
-      <div class="${stepCls(st.done, nextStep === 3)}"><h2><span class="n">${hasPractice ? 3 : 2}</span> Play <small>with the beat · fresh music every time · ${ch.bars} bars</small></h2>
+      <div class="${stepCls(st.done, nextStep === 3)}"><h2><span class="n">${hasPractice ? 3 : 2}</span> Play <small>with the beat · fresh music every time · ${ch.page ? 'a whole piece, on a page' : `${ch.bars} bars`}</small></h2>
         ${canPlay ? `<div class="row">
           <button id="comfortable" class="secondary">Comfortable · ${mk('comfortable')} BPM</button>
           <button id="stretch"${nextStep === 3 ? ' data-focus' : ''}>Stretch · ${mk('stretch')} BPM <small>recommended</small></button>

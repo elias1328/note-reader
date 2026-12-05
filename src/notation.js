@@ -28,7 +28,8 @@ export function barStarts(ex) {
   return out;
 }
 /** Beams group notes by the beat (or by the whole bar in x/8 time, where the beat is a dotted quarter). */
-const beamUnit = ex => ex.beamUnit ?? (timeOf(ex)[1] === 8 ? barBeats(ex) : 1);
+// (6/8, 9/8, 12/8: two, three, four dotted quarters, each beamed on its own)
+const beamUnit = ex => ex.beamUnit ?? (timeOf(ex)[1] === 8 ? (timeOf(ex)[0] % 3 === 0 && timeOf(ex)[0] > 3 ? 1.5 : barBeats(ex)) : 1);
 
 const ACC = { 1: '#', [-1]: 'b', 0: 'n' };
 
@@ -105,7 +106,53 @@ export function engrave(ex) {
       if (!p.rest && p.clef === e.clef && p.midi === e.midi && Math.abs(p.beat + p.dur - e.beat) < EPS) { ties.push([j, i]); break; }
     }
   });
-  return { notes, groups, beams, ties, fullBar, starts };
+  // slurs: from a note marked slur 'start' to the next one marked 'end' on the same staff
+  const slurs = [];
+  ev.forEach((e, i) => {
+    if (!e.slur || e.slur !== 'start' || e.rest) return;
+    const j = ev.findIndex((f, k) => k > i && f.clef === e.clef && f.slurEnd);
+    if (j > i) slurs.push([i, j]);
+  });
+  return { notes, groups, beams, ties, fullBar, starts, slurs };
+}
+
+/**
+ * The order bars are played in, from the repeat signs and words written on them.
+ * barMarks[bar]: {repStart, repEnd, volta: 1|2, fine, dc}. A repeat goes back to the last start repeat
+ * (or the beginning); a 2nd ending replaces the 1st on the way through again; D.C. al Fine goes back to the
+ * start and stops at Fine (repeats are not taken again after a D.C.).
+ */
+export function playOrder(nBars, barMarks = []) {
+  const out = [], taken = new Set();
+  let i = 0, start = 0, pass = 1, dc = false, guard = 0;
+  while (i < nBars && guard++ < 1000) {
+    const m = barMarks[i] ?? {};
+    if (m.repStart && start !== i) { start = i; pass = 1; }
+    if (m.volta && (dc ? m.volta === 1 : m.volta !== pass)) { i++; continue; }
+    out.push(i);
+    if (dc && m.fine) break;
+    if (m.repEnd && !dc && !taken.has(i)) { taken.add(i); pass = 2; i = start; continue; }
+    if (m.dc && !dc) { dc = true; i = 0; continue; }
+    i++;
+  }
+  return out;
+}
+
+/**
+ * Written music → the music as played: bars copied in play order. Each played event keeps `w`, its index in
+ * the written music, so the page can show where it is written. Returns the played exercise with
+ * {written, order: [{w (written bar), start (played beat), len}], page: true}.
+ */
+export function unroll(written) {
+  const starts = barStarts(written), order = [], events = [];
+  let at = 0;
+  playOrder(starts.length - 1, written.barMarks).forEach((wb, pb) => {
+    const a = starts[wb], len = starts[wb + 1] - a;
+    order.push({ w: wb, start: at, len });
+    written.events.forEach((e, w) => { if (e.bar === wb) events.push({ ...e, beat: at + e.beat - a, bar: pb, w }); });
+    at += len;
+  });
+  return { ...written, pickup: order[0]?.w === 0 ? written.pickup ?? 0 : 0, bars: order.length, totalBeats: at, events, written, order, page: true };
 }
 
 /** Notes that are played (not rests, not tied continuations), merged with their ties: for judging. */

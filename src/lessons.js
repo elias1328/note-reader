@@ -509,6 +509,84 @@ export const LESSONS = {
       { title: 'Ready', text: `<p>Each piece uses one pattern: broken chords or the Alberti bass in 4/4, or the waltz bass in 3/4. Find the chord in each group of notes.</p>`, final: true },
     ],
   },
+  28: {
+    title: 'Lesson: sixteenths and syncopation',
+    cards: [
+      { title: 'Four in a beat', text: `<p>A <b>sixteenth note</b> has <b>two beams</b> (or two flags): four of them fill one beat. Count them <b>"1 e and a, 2 e and a"</b>.</p>
+          <p>Eighths split the beat in two, sixteenths in four. The beams group them by the beat, so you can see where each beat starts.</p>`,
+        staff: score('C4s D4s E4s F4s G4q E4e E4e C4q | G4s F4s E4s D4s C4q G4h') },
+      { title: 'Tap them', text: `<p>Keep the sixteenths even, and slow: the click is your beat.</p>`,
+        staff: score('C4q C4s C4s C4s C4s C4h | E4e E4e E4s E4s E4s E4s E4h'), task: { type: 'rhythm', bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Eighth, two sixteenths', text: `<p>One eighth and two sixteenths in a beat: <b>"1 and a"</b>. The beam shows it: one beam over all three, a second beam only under the two short ones.</p>`,
+        staff: score('E4e D4s C4s D4q E4e D4s C4s D4q | E4e F4s G4s E4q D4h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Syncopation', text: `<p><b>Eighth, quarter, eighth</b>: the quarter starts on the <b>"and"</b>, between the beats, and is held across beat 2. That's <b>syncopation</b>: the accent falls off the beat.</p>
+          <p>Count "1 and (2) and": play on 1, on the first "and", and on the last "and". Don't play on 2: keep holding.</p>`,
+        staff: score('C4e E4q E4e G4h | G4e E4q E4e C4h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>The pieces mix sixteenths and syncopation with what you know. Count the small notes <b>"1 e and a"</b>, and hold the syncopated ones across the beat.</p>`, final: true },
+    ],
+  },
+  29: {
+    title: 'Lesson: 2/4, 6/8 and 3/8',
+    cards: [
+      { title: '2/4: a march', text: `<p><b>2/4</b>: two quarter beats in a bar, <b>"1 2, 1 2"</b>, like marching feet. Bars are short, so bar lines come quickly.</p>`,
+        staff: score('C4q E4q | G4q E4q | F4e E4e D4e C4e | D4h', [2, 4]), task: { type: 'rhythm', pitch: true, bpm: 60, say: RHYTHM_SAY } },
+      { title: '6/8: two big beats', text: `<p>In <b>6/8</b> there are six eighths in a bar, but you feel <b>two beats</b>, each a dotted quarter: <b>"1 2 3 4 5 6"</b> with the weight on 1 and 4. The beams show the two groups of three.</p>
+          <p>A dotted quarter fills one group, a quarter + eighth is a lilting "long-short".</p>`,
+        staff: score('C4e D4e E4e F4e G4e A4e | G4q E4e G4q. | E4q C4e D4e E4e F4e | E4h.', [6, 8]) },
+      { title: 'Feel the lilt', text: `<p>Each click is one eighth. Long-short, long-short.</p>`,
+        staff: score('E4q D4e C4q D4e | E4q E4e E4q. | D4q D4e E4q D4e | C4h.', [6, 8]), task: { type: 'rhythm', pitch: true, bpm: 80, say: RHYTHM_SAY } },
+      { title: '3/8', text: `<p><b>3/8</b> is half of 6/8: three eighths in a bar, <b>one</b> beat. It moves fast and light, like a quick waltz.</p>`,
+        staff: score('G4e E4e E4e | F4e D4e D4e | C4e D4e E4e | F4e G4e G4e | G4q.', [3, 8]), task: { type: 'rhythm', pitch: true, bpm: 80, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>Each piece is in 6/8, 3/8 or 2/4. Read the <b>time signature</b> first: is the beat a quarter or a group of three eighths?</p>`, final: true },
+    ],
+  },
+  30: {
+    title: 'Lesson: more keys',
+    cards: [
+      { title: 'Three and four sharps', text: `<p>The sharps keep their order, <b>F C G D</b>. Three sharps (F♯ C♯ G♯) is <b>A major</b>; four (F♯ C♯ G♯ D♯) is <b>E major</b>.</p>
+          <p>The trick still works: the last sharp is just below home. G♯: <b>A</b>. D♯: <b>E</b>.</p>`,
+        staff: inKey('A', 'A4q B4q C#5q D5q | E5q C#5q A4h | G#4q B4q E5q G#4q | A4w') },
+      { title: 'Three and four flats', text: `<p>Flats in order, <b>B E A D</b>. Three flats (B♭ E♭ A♭) is <b>E♭ major</b>; four (B♭ E♭ A♭ D♭) is <b>A♭ major</b>.</p>
+          <p>The second-to-last flat names the key: E♭ in three flats, A♭ in four.</p>`,
+        staff: inKey('Eb', 'Eb4q F4q G4q Ab4q | Bb4q G4q Eb4h | D4q F4q Bb4q D4q | Eb4w') },
+      { title: 'Their relative minors', text: `<p>Each key signature is also a minor key, <b>3 keys below</b> the major home: A major / <b>F♯ minor</b>, D major / <b>B minor</b>, E♭ major / <b>C minor</b>, B♭ major / <b>G minor</b>.</p>
+          <p>Minor gives itself away with its <b>raised 7th</b>: E♯ in F♯ minor, A♯ in B minor, B♮ in C minor, F♯ in G minor.</p>`,
+        staff: inKey('Gm', 'G4q A4q Bb4q C5q | D5q F#4q G4h', 'G2w | D3h G2h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'E♯ and B♮', text: `<p>In F♯ minor the raised 7th is <b>E♯</b>: a white key (the one you call F), written as E so the scale keeps one note per letter. In C minor the key signature makes B into B♭, so the raised 7th is a <b>B♮</b>.</p>`,
+        staff: inKey('F#m', 'F#4q G#4q A4q B4q | C#5q E#4q F#4h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>Each piece is in one of eight keys. Count the sharps or flats, name the major key, then check the first and last notes (and any raised 7th) to tell major from minor.</p>`, final: true },
+    ],
+  },
+  31: {
+    title: 'Lesson: markings',
+    cards: [
+      { title: 'Soft and loud', text: `<p>Letters under the staff tell you <b>how loud</b>: <b>p</b> (piano) soft, <b>mf</b> (mezzo-forte) medium, <b>f</b> (forte) loud. They last until the next one.</p>
+          <p>On a touch-sensitive keyboard, play softer by pressing the keys more gently. The game tells you how it went, but doesn't grade it.</p>`,
+        staff: score('!p C4q D4q E4h | !f G4q F4q E4h | !mf D4q E4q C4h'), task: { type: 'rhythm', pitch: true, bpm: 60, say: RHYTHM_SAY } },
+      { title: 'Smooth and short', text: `<p>A curved line over notes is a <b>slur</b>: play them smoothly, each key held until the next one goes down (<b>legato</b>).</p>
+          <p>A dot over or under a note is <b>staccato</b>: let go early, so it sounds short and detached.</p>`,
+        staff: score('( C4q D4q E4q F4q ) | G4q* G4q* G4h | ( F4q E4q D4q ) C4q* | C4w'), task: { type: 'rhythm', pitch: true, bpm: 60, say: RHYTHM_SAY } },
+      { title: 'Repeat signs', text: `<p>A thick bar line with two dots, <b>:|</b>, means <b>go back</b> to the matching <b>|:</b> (or to the start) and play it again.</p>
+          <p>These four bars are played <b>eight</b> bars long.</p>`,
+        staff: score('|: C4q E4q G4h | F4q D4q B3h | C4q E4q G4q E4q | D4w :|') },
+      { title: '1st and 2nd endings', text: `<p>Brackets over the last bars: play the <b>1st ending</b> the first time, then go back. The second time, <b>skip</b> the 1st ending and play the <b>2nd</b>.</p>`,
+        staff: score('C4q E4q G4h | F4q D4q B3h | [1 D4q E4q F4q D4q :| [2 D4q B3q C4h') },
+      { title: 'D.C. al Fine', text: `<p><b>D.C. al Fine</b> (from the head to the end): when you reach it, go back to the <b>very beginning</b> and play until the word <b>Fine</b>, where the piece ends.</p>`,
+        staff: score('C4q D4q E4q F4q | G4w Fine | A4q G4q F4q E4q | D4w DC') },
+      { title: 'On a page', text: `<p>From now on the music <b>stands still</b>, like on paper, two lines at a time. A cursor moves with the beat and <b>jumps back</b> at a repeat. When you reach a line, the other line turns to what comes next: read ahead.</p>`, final: true },
+    ],
+  },
+  32: {
+    title: 'Lesson: the real page',
+    cards: [
+      { title: 'Before you play', text: `<p>A real musician looks before playing. Check, in this order:</p>
+          <p>1. The <b>key signature</b>: what key, major or minor?<br>2. The <b>time signature</b>: how do you count?<br>3. The <b>road map</b>: repeats, endings, D.C. al Fine.<br>4. The <b>hard spots</b>: fast notes, leaps, accidentals.</p>`,
+        staff: inKey('D', 'D4q F#4q A4q F#4q | G4q E4q C#4h', 'D3w | A2w') },
+      { title: 'Keep going', text: `<p>If you miss a note, <b>don't stop</b>. Keep the beat and catch the next one: the music goes on, and so do you. That's what makes it sound like music.</p>`,
+        staff: inKey('Bb', '!mf ( D5q C5q Bb4q F4q ) | G4q* A4q* Bb4h', 'Bb2w | F3h Bb2h'), task: { type: 'rhythm', pitch: true, bpm: 60, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>The final exam: a piece you have never seen, in any key you know, with markings and repeats, at the marked tempo. Read ahead, keep going, and play it like music.</p>`, final: true },
+    ],
+  },
 };
 
 /**
@@ -651,7 +729,8 @@ export function runLesson({ root, app, lesson, onDone, finalButtons = [{ id: 'do
           if (timer) return;
           audio.ensure(); fx = [];
           T0 = now + 400 + L * beatMs; presses = [];
-          for (let b = -L; b < ex.totalBeats; b++) audio.click(T0 + b * beatMs, ((b % L) + L) % L === 0);
+          const tick = 4 / (ex.time?.[1] ?? 4);   // quarters, or eighths in x/8 time
+          for (let b = -L; b < ex.totalBeats - 1e-6; b += tick) audio.click(T0 + b * beatMs, Math.abs(((b % L) + L) % L) < 1e-6 || Math.abs(((b % L) + L) % L - L) < 1e-6);
           $('say').textContent = 'Listen to one bar of clicks, then play.';
           timer = setTimeout(() => { timer = 0; finish(); }, T0 - now + ex.totalBeats * beatMs + 300);
           timers.push(timer);

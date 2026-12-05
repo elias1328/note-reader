@@ -8,6 +8,8 @@
 //   [C3 E3 G3]h               a chord
 //   ~C4q                      tied on from the note before (held, not played again)
 //   |                         bar line (checked: it must fall where a bar ends)
+//   Markings (chapter 31):  !p !mf !f (dynamics, on the next note)   C4q* (staccato)   ( ... ) (a slur over the notes between)
+//   |: and :| (repeat signs, in place of a bar line)   [1 [2 (1st and 2nd ending, on the next bar)   Fine   DC (D.C. al Fine)
 import { parseNote, KEYS } from './music.js';
 import { barStarts } from './notation.js';
 
@@ -183,21 +185,36 @@ export const SONGS = [
     lh: 're | R | A2s E3s A3s rs re | E2s E3s G#3s rs re | A2s E3s A3s rs re | R | A2s E3s A3s rs re | E2s E3s G#3s rs re | A2s E3s A3s rs re',
     note: '3/8 time: three eighths in a bar. It starts with a pickup (two sixteenths before the first full bar).',
   },
+  {
+    id: 'ode-markings', title: 'Ode to Joy (with repeats)', composer: 'Beethoven', chapter: 31, key: 'C', time: [4, 4], bpm: 80,
+    rh: '!mf ( E4q E4q F4q G4q ) | ( G4q F4q E4q D4q ) | C4q* C4q* D4q E4q | [1 E4h D4h :| [2 D4h C4h | '
+      + '!f D4q D4q E4q C4q | D4q ( E4e F4e ) E4q C4q | D4q ( E4e F4e ) E4q D4q | C4q D4q D4h | '
+      + '!p ( E4q E4q F4q G4q ) | ( G4q F4q E4q D4q ) | C4q* C4q* D4q E4q | D4h C4h',
+    lh: 'C3w | G3w | E3w | G3w | C3w | G3w | C3w | G3w | G3w | C3w | G3w | E3w | G3h C3h',
+    note: 'Repeat signs and a 1st and 2nd ending: play the first line twice, the 2nd ending the second time. Soft, loud, soft again.',
+  },
 ];
 
 /** Parse one hand into events [{beat, dur, rest, midi, spell, alter, clef, tie}], checking bar lines. */
 export function parseHand(src, clef, ex, starts) {
-  const toks = src.match(/\[[^\]]*\][^\s|]*|\||\S+/g) ?? [];
-  const events = [];
-  let beat = 0;
+  const toks = src.match(/\[[^\]]*\][^\s|]*|\|:|:\||\||\S+/g) ?? [];
+  const events = [], marks = [];
+  let beat = 0, dyn = null, slur = false;
+  const lastNote = () => events.findLast(e => !e.rest);
   const barLen = b => { const i = starts.findLastIndex(s => s <= b + EPS); return (starts[i + 1] ?? ex.totalBeats ?? Infinity) - starts[i]; };
   for (const t of toks) {
-    if (t === '|') {
+    if (/^!(pp|p|mp|mf|f|ff)$/.test(t)) { dyn = t.slice(1); continue; }
+    if (t === '(') { slur = true; continue; }
+    if (t === ')') { const n = lastNote(); if (n) n.slurEnd = true; continue; }
+    if (t === '[1' || t === '[2') { marks.push({ beat, volta: +t[1] }); continue; }
+    if (t === 'Fine' || t === 'DC') { marks.push({ beat, [t === 'Fine' ? 'fine' : 'dc']: true }); continue; }
+    if (t === '|:' || t === ':|') marks.push({ beat, [t === '|:' ? 'repStart' : 'repEnd']: true });
+    if (t === '|' || t === '|:' || t === ':|') {
       if (!starts.some(s => Math.abs(s - beat) < EPS) && !(ex.pickup && Math.abs(beat - ex.pickup) < EPS)) throw new Error(`bar line at beat ${beat} is not at the end of a bar`);
       continue;
     }
     if (t === 'R') { const d = barLen(beat); events.push({ beat, dur: d, rest: true, clef }); beat += d; continue; }
-    const m = /^(~?)(\[[^\]]+\]|r|[A-G][#bn]?-?\d)([whqes])(\.?)$/.exec(t);
+    const m = /^(~?)(\[[^\]]+\]|r|[A-G][#bn]?-?\d)([whqes])(\.?)(\*?)$/.exec(t);
     if (!m) throw new Error(`can't read "${t}"`);
     const dur = LEN[m[3]] * (m[4] ? 1.5 : 1);
     if (m[2] === 'r') events.push({ beat, dur, rest: true, clef });
@@ -205,12 +222,14 @@ export function parseHand(src, clef, ex, starts) {
       const names = m[2].startsWith('[') ? m[2].slice(1, -1).trim().split(/\s+/) : [m[2]];
       for (const n of names) {
         const p = parseNote(n);
-        events.push({ beat, dur, rest: false, midi: p.midi, spell: p.dia, alter: p.alter, clef, ...(m[1] ? { tie: true } : {}) });
+        events.push({ beat, dur, rest: false, midi: p.midi, spell: p.dia, alter: p.alter, clef, ...(m[1] ? { tie: true } : {}),
+          ...(m[5] ? { stacc: true } : {}), ...(dyn ? { dynMark: dyn } : {}), ...(slur ? { slur: 'start' } : {}) });
       }
+      dyn = null; slur = false;
     }
     beat += dur;
   }
-  return { events, beats: beat };
+  return { events, beats: beat, marks };
 }
 
 /**
@@ -243,7 +262,22 @@ export function parseSong(song, { hands = 'both', bpm = song.bpm } = {}) {
     .map(e => ({ ...e, bar: barOf(e.beat) }))
     .sort((a, b) => a.beat - b.beat || (a.clef === b.clef ? 0 : a.clef === 'treble' ? -1 : 1) || (a.midi ?? 0) - (b.midi ?? 0));
   const staff = parts.length === 2 ? 'grand' : parts[0].events[0]?.clef ?? 'treble';
-  return { ...ex, staff, bars: starts.length - 1, events, hasLh: !!song.lh, hasRh: !!song.rh };
+  // bar marks: a start repeat or an ending belongs to the bar starting there; an end repeat, Fine or D.C. to the bar ending there
+  const barMarks = [];
+  for (const mk of parts.flatMap(p => p.marks)) {
+    const { beat, ...m } = mk, endsHere = m.repEnd || m.fine || m.dc;
+    const bar = endsHere ? barOf(beat - 0.01) : barOf(beat + 0.01);
+    Object.assign((barMarks[bar] ??= {}), m);
+  }
+  setDynamics(events);
+  return { ...ex, staff, bars: starts.length - 1, events, hasLh: !!song.lh, hasRh: !!song.rh, ...(barMarks.length ? { barMarks } : {}) };
+}
+
+/** Every note gets the dynamic in force (e.dyn) from the last marking on its staff (none: mf, not checked). */
+export function setDynamics(events) {
+  const now = {};
+  for (const e of events) { if (e.rest) continue; if (e.dynMark) now[e.clef] = e.dynMark; if (now[e.clef]) e.dyn = now[e.clef]; }
+  return events;
 }
 
 /** A pseudo-chapter for a song, so the run and practice screens can use it. */

@@ -115,7 +115,7 @@ export function levelFor(xp) {
 }
 
 // ---- road to sight-reading ----
-export const FUTURE = PARTS.slice(1);   // the parts still being built (each a station on the road)
+export const FUTURE = PARTS.filter((_, i) => PLANNED.some(c => c.part === i));   // the parts still being built (each a station on the road)
 /** 0..1 for one chapter: lesson, practice, then tempo steps and gate passes. */
 export function chapterProgress(ch, st) {
   if (st.done) return 1;

@@ -23,12 +23,32 @@ const EIGHTHS = [[1, 1, 0.5, 0.5, 1], [0.5, 0.5, 1, 1, 1], [1, 0.5, 0.5, 1, 1], 
  * the chapter's items are all the notes of both, for stats and the note drill.
  */
 function twoKeys(...keys) {
-  const variants = keys.map(k => ({ key: k.key, items: [...k.treble.map(T), ...k.bass.map(B)], home: { treble: fromName(k.home[0]), bass: fromName(k.home[1]) } }));
+  const variants = keys.map(k => ({ key: k.key, ...(k.name ? { keyName: k.name } : {}), items: [...k.treble.map(T), ...k.bass.map(B)], home: { treble: fromName(k.home[0]), bass: fromName(k.home[1]) } }));
   const items = [];
   for (const v of variants) for (const it of v.items) if (!items.some(u => u.midi === it.midi && u.clef === it.clef)) items.push(it);
   items.sort((a, b) => (a.clef === b.clef ? a.midi - b.midi : a.clef === 'treble' ? -1 : 1));
   return { variants, items, key: variants[0].key, home: variants[0].home };
 }
+
+// keys for chapters 30 and 32: treble and bass notes (a '>' marks a minor key's raised 7th) and the home notes
+const KEYSPEC = {
+  G: { key: 1, treble: ['D4', 'E4', 'F#4', 'G4', 'A4', 'B4', 'C5', 'D5'], bass: ['G2', 'A2', 'B2', 'C3', 'D3', 'E3', 'F#3', 'G3'], home: ['G4', 'G2'] },
+  F: { key: -1, treble: ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'Bb4', 'C5'], bass: ['F2', 'G2', 'A2', 'Bb2', 'C3', 'D3', 'E3', 'F3'], home: ['F4', 'F2'] },
+  D: { key: 2, treble: ['D4', 'E4', 'F#4', 'G4', 'A4', 'B4', 'C#5', 'D5'], bass: ['A2', 'B2', 'C#3', 'D3', 'E3', 'F#3', 'G3', 'A3'], home: ['D4', 'D3'] },
+  Bb: { key: -2, treble: ['D4', 'Eb4', 'F4', 'G4', 'A4', 'Bb4', 'C5', 'D5'], bass: ['Bb2', 'C3', 'D3', 'Eb3', 'F3', 'G3', 'A3', 'Bb3'], home: ['Bb4', 'Bb2'] },
+  A: { key: 3, treble: ['E4', 'F#4', 'G#4', 'A4', 'B4', 'C#5', 'D5', 'E5'], bass: ['A2', 'B2', 'C#3', 'D3', 'E3', 'F#3', 'G#3', 'A3'], home: ['A4', 'A2'] },
+  E: { key: 4, treble: ['E4', 'F#4', 'G#4', 'A4', 'B4', 'C#5', 'D#5', 'E5'], bass: ['E2', 'F#2', 'G#2', 'A2', 'B2', 'C#3', 'D#3', 'E3'], home: ['E4', 'E2'] },
+  Eb: { key: -3, treble: ['Eb4', 'F4', 'G4', 'Ab4', 'Bb4', 'C5', 'D5', 'Eb5'], bass: ['Eb2', 'F2', 'G2', 'Ab2', 'Bb2', 'C3', 'D3', 'Eb3'], home: ['Eb4', 'Eb2'] },
+  Ab: { key: -4, treble: ['Eb4', 'F4', 'G4', 'Ab4', 'Bb4', 'C5', 'Db5', 'Eb5'], bass: ['Ab2', 'Bb2', 'C3', 'Db3', 'Eb3', 'F3', 'G3', 'Ab3'], home: ['Ab4', 'Ab2'] },
+  Am: { key: 0, treble: ['E4', 'F4', 'G#4>', 'A4', 'B4', 'C5', 'D5', 'E5'], bass: ['A2', 'B2', 'C3', 'D3', 'E3', 'F3', 'G#3>', 'A3'], home: ['A4', 'A2'] },
+  Em: { key: 1, treble: ['E4', 'F#4', 'G4', 'A4', 'B4', 'C5', 'D#5>', 'E5'], bass: ['E2', 'F#2', 'G2', 'A2', 'B2', 'C3', 'D#3>', 'E3'], home: ['E4', 'E2'] },
+  Dm: { key: -1, treble: ['D4', 'E4', 'F4', 'G4', 'A4', 'Bb4', 'C#5>', 'D5'], bass: ['A2', 'Bb2', 'C#3>', 'D3', 'E3', 'F3', 'G3', 'A3'], home: ['D4', 'D3'] },
+  Bm: { key: 2, treble: ['D4', 'E4', 'F#4', 'G4', 'A4', 'A#4>', 'B4', 'C#5', 'D5'], bass: ['B2', 'C#3', 'D3', 'E3', 'F#3', 'G3', 'A#3>', 'B3'], home: ['B4', 'B2'] },
+  'F#m': { key: 3, treble: ['C#4', 'D4', 'E#4>', 'F#4', 'G#4', 'A4', 'B4', 'C#5'], bass: ['F#2', 'G#2', 'A2', 'B2', 'C#3', 'D3', 'E#3>', 'F#3'], home: ['F#4', 'F#2'] },
+  Cm: { key: -3, treble: ['C4', 'D4', 'Eb4', 'F4', 'G4', 'Ab4', 'B4>', 'C5'], bass: ['G2', 'Ab2', 'B2>', 'C3', 'D3', 'Eb3', 'F3', 'G3'], home: ['C5', 'C3'] },
+  Gm: { key: -2, treble: ['D4', 'Eb4', 'F#4>', 'G4', 'A4', 'Bb4', 'C5', 'D5'], bass: ['G2', 'A2', 'Bb2', 'C3', 'D3', 'Eb3', 'F#3>', 'G3'], home: ['G4', 'G2'] },
+};
+const inKeys = (...names) => twoKeys(...names.map(n => ({ ...KEYSPEC[n], name: n })));
 
 // harmony chapters (24-27): the melody in C major over the left hand's chords (F2 to B3)
 const HARMONY_ITEMS = [...['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5', 'D5', 'E5'].map(T), ...['F2', 'G2', 'A2', 'B2', 'C3', 'D3', 'E3', 'F3', 'G3', 'A3', 'B3'].map(B)];
@@ -220,6 +240,46 @@ export const CHAPTERS = [
     ],
     phrases: [['C', 'F', 'G', 'C']], lhPatterns: ['broken'], cells: EASY, cadences: CADENCE,
   },
+  {
+    id: 28, name: 'Sixteenths and syncopation', mode: 'melody', staff: 'treble', tempos: [50, 60, 70], bars: 8, hand: 'right',
+    goal: 'Four sixteenths in a beat ("1 e and a"), joined by two beams. And syncopation: a note that starts between the beats and is held across one, like eighth-quarter-eighth.',
+    items: OCTAVE.map(T), newNotes: [], home: fromName('C4'),
+    maxLeap: 2, cells: [[1, 1, 1, 1], [0.25, 0.25, 0.25, 0.25, 1, 2], [1, 0.25, 0.25, 0.25, 0.25, 2], [0.5, 0.25, 0.25, 1, 2], [0.25, 0.25, 0.5, 1, 1, 1],
+      [0.5, 1, 0.5, 2], [0.5, 1, 0.5, 1, 1], [1, 0.5, 1, 0.5, 1], [0.5, 1, 1, 1, 0.5], [2, 0.25, 0.25, 0.25, 0.25, 1]], cadences: [[2, 2], [1, 1, 2], [0.5, 1, 0.5, 2]],
+  },
+  {
+    id: 29, name: 'Two-four, six-eight and three-eight', mode: 'melody', staff: 'treble', tempos: [50, 60, 70], bars: 8, hand: 'right',
+    goal: 'In 6/8 and 3/8 the beat is a dotted quarter: three eighths, beamed together. 6/8 has two of them in a bar, 3/8 one. 2/4 is two quarter beats, a march.',
+    items: OCTAVE.map(T), newNotes: [], home: fromName('C4'), maxLeap: 2,
+    variants: [
+      { time: [6, 8], cells: [[1.5, 1.5], [1, 0.5, 1, 0.5], [0.5, 0.5, 0.5, 1.5], [1.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [1, 0.5, 1.5], [3]],
+        cadences: [[1.5, 1.5], [1, 0.5, 1.5], [3]], finalCell: [3] },
+      { time: [3, 8], bars: 16, cells: [[0.5, 0.5, 0.5], [1, 0.5], [0.5, 1], [1.5], [0.5, 0.5, 0.5]], cadences: [[1, 0.5], [1.5]], finalCell: [1.5] },
+      { time: [2, 4], bars: 16, cells: [[1, 1], [0.5, 0.5, 1], [1, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5], [2]], cadences: [[1, 1], [2]], finalCell: [2] },
+    ],
+    cells: EASY, cadences: CADENCE,
+  },
+  {
+    id: 30, name: 'More keys', mode: 'together', staff: 'grand', tempos: [50, 60, 70], bars: 8, hand: 'both',
+    goal: 'Up to four sharps or flats: A, E, E♭ and A♭ major; B, F♯, C and G minor. Name the key from the signature, find home, and watch for a minor key\'s raised 7th.',
+    ...inKeys('A', 'E', 'Eb', 'Ab', 'Bm', 'F#m', 'Cm', 'Gm'),
+    newNotes: ['G#4', 'Ab4', 'E#4'],
+    maxLeap: 2, cells: [...EASY, ...EIGHTHS.slice(0, 4)], cadences: CADENCE, lhCells: [[4], [2, 2], [2, 2]], lhLeap: 4,
+  },
+  {
+    id: 31, name: 'Markings', mode: 'together', staff: 'grand', tempos: [50, 60, 70], bars: 4, hand: 'both', key: 0, page: true,
+    goal: 'What else is on the page: p, mf and f (soft, medium, loud), slurs (smooth), staccato dots (short), repeat signs, 1st and 2nd endings, and D.C. al Fine. The music is on a page now: follow the cursor, and jump back where the repeats say.',
+    items: [...['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'].map(T), ...['C3', 'D3', 'E3', 'F3', 'G3'].map(B)], newNotes: [], home: { treble: fromName('C4'), bass: fromName('C3') },
+    forms: ['repeat', 'volta', 'dc'], markings: true,
+    maxLeap: 2, cells: [...EASY, ...EIGHTHS.slice(0, 4)], cadences: CADENCE, lhCells: [[4], [2, 2], [2, 2]], lhLeap: 4,
+  },
+  {
+    id: 32, name: 'The real page', mode: 'together', staff: 'grand', tempos: [60, 70, 80], bars: 4, hand: 'both', page: true,
+    goal: 'The final exam: a whole piece you have never seen, in any key you know, with markings, repeats and page turns, at the marked tempo. Read ahead, keep going, and play it like music.',
+    ...inKeys('G', 'F', 'D', 'Bb', 'A', 'Eb', 'Am', 'Em', 'Dm', 'Gm'),
+    newNotes: [], forms: ['binary', 'volta', 'dc', 'long'], markings: true,
+    maxLeap: 2, cells: [...EASY, ...EIGHTHS.slice(0, 6), [1.5, 0.5, 2], [1, 1.5, 0.5, 1]], cadences: CADENCE, lhCells: [[4], [2, 2], [2, 1, 1], [1, 1, 2]], lhLeap: 4,
+  },
 ];
 
 /** Run tempo for a chosen difficulty at the chapter's current tempo step. */
@@ -239,6 +299,15 @@ export const PRACTICE_PASS = 0.85;
  * until then the map shows it as coming, and songs that need it say so. Ids continue after CHAPTERS.
  */
 export const PARTS = ['First notes', 'Rhythm and range', 'Two hands', 'Keys and scales', 'Harmony and chords', 'The real page'];
+/** What each part is about (the map shows it under the part's name). */
+export const PART_ABOUT = [
+  'Middle C, the treble and bass clefs, note lengths and the first notes in each hand.',
+  'Eighths, 3/4 time, dots and ties, and notes high and low, on and off the staff.',
+  'Both hands at once: long notes under a melody, then both hands moving.',
+  'Sharps and flats, key signatures, and the first major and minor keys.',
+  'Two and three notes at once: triads, inversions, progressions and accompaniments.',
+  'Sixteenths, compound time, more keys, markings, and whole pieces on a page.',
+];
 export const PLANNED = [
   [9, 1, 'Eighth notes', 'Two notes in one beat: count "1 and 2 and". Eighths are joined by a beam.'],
   [10, 1, 'Three-four time', 'Three beats in a bar, the waltz. The dotted half note lasts a whole 3/4 bar.'],
@@ -266,5 +335,5 @@ export const PLANNED = [
   [32, 5, 'The real page', 'Whole pieces at the marked tempo, with page turns. The final exam: a printed page you have never seen.'],
 ].map(([id, part, name, goal]) => ({ id, part, name, goal })).filter(p => !CHAPTERS[p.id]);   // built chapters leave the list
 /** Chapters 0–8 are part 0. */
-export const partOf = id => (id <= 8 ? 0 : id <= 15 ? 1 : id <= 17 ? 2 : id <= 23 ? 3 : id <= 27 ? 4 : PLANNED.find(p => p.id === id)?.part ?? 5);
+export const partOf = id => (id <= 8 ? 0 : id <= 15 ? 1 : id <= 17 ? 2 : id <= 23 ? 3 : id <= 27 ? 4 : 5);
 export const chapterName = id => CHAPTERS[id]?.name ?? PLANNED.find(p => p.id === id)?.name ?? `Chapter ${id}`;

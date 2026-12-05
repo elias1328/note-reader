@@ -1,6 +1,6 @@
 // Progress + per-note statistics, saved in the browser (localStorage).
 // Storage is injectable so the logic can be tested in Node.
-import { CHAPTERS, CURRICULUM_VERSION, PRACTICE_PASS, STEP_UP } from './chapters.js';
+import { CHAPTERS, CURRICULUM_VERSION, PRACTICE_PASS, STEP_UP, GATE_PASSES } from './chapters.js';
 import { emptyTrack, trackNote, trackTiming, trackKey, trackActivity, record, backfill } from './track.js';
 
 const KEY = 'noteReader.v1';
@@ -126,7 +126,7 @@ export class Store {
    * Apply a finished run to chapter progress. Returns a list of messages for the results screen.
    * Rules (GAME_PLAN.md 6, simplified for Phase 1):
    * - 88% or better at the current tempo step (not "comfortable") moves you up a step
-   * - at the top step, 3 gate passes (>=95% pitch, >=90% on time) complete the chapter; they add up, a weaker run costs nothing
+   * - at the top step, GATE_PASSES (5) gate passes (>=95% pitch, >=90% on time) complete the chapter; they add up, a weaker run costs nothing
    * - runs that make no progress are counted (st.stuck), so the results screen can offer help
    * - a test-out run that is a gate pass completes the chapter at once
    * - 2 runs in a row below 75% move you back one tempo step
@@ -185,9 +185,9 @@ export class Store {
       else if (!st.done) {
         if (gatePass) {
           st.topPasses++; progressed = true;
-          if (st.topPasses >= 3) { st.done = true; msgs.push(`Chapter complete! ${CHAPTERS[chId + 1] ? CHAPTERS[chId + 1].name + ' is unlocked.' : ''}`); }
-          else msgs.push(`Gate pass ${st.topPasses}/3 at top tempo.`);
-        } else msgs.push(`Good run, but not a gate pass: that needs 95% correct notes and 90% on time. You keep your ${st.topPasses}/3.`);
+          if (st.topPasses >= GATE_PASSES) { st.done = true; msgs.push(`Chapter complete! ${CHAPTERS[chId + 1] ? CHAPTERS[chId + 1].name + ' is unlocked.' : ''}`); }
+          else msgs.push(`Gate pass ${st.topPasses}/${GATE_PASSES} at top tempo.`);
+        } else msgs.push(`Good run, but not a gate pass: that needs 95% correct notes and 90% on time. You keep your ${st.topPasses}/${GATE_PASSES}.`);
       }
     }
     if (mode !== 'comfortable' && !st.done) st.stuck = progressed ? 0 : (st.stuck || 0) + 1;

@@ -175,7 +175,9 @@ test('progress: step up, gate passes, chapter unlock, persistence', () => {
   st.applyRun(0, { mode: 'stretch', summary: ok, gatePass: false });   // not a gate pass, but it takes nothing away
   st.applyRun(0, { mode: 'stretch', summary: bad, gatePass: false });
   assert.equal(st.chapter(0).topPasses, 1);
-  for (let i = 0; i < 2; i++) st.applyRun(0, { mode: 'stretch', summary: good, gatePass: true });
+  for (let i = 0; i < 3; i++) st.applyRun(0, { mode: 'stretch', summary: good, gatePass: true });
+  assert.ok(!st.chapter(0).done, '4 of 5');
+  st.applyRun(0, { mode: 'stretch', summary: good, gatePass: true });
   assert.ok(st.chapter(0).done); assert.ok(st.unlocked(1));
   const again = new Store(st.storage);
   assert.ok(again.unlocked(1), 'saved and loaded');

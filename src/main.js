@@ -1,5 +1,5 @@
 // App shell: screens, navigation and keyboard/MIDI menu control.
-import { CHAPTERS, tempoFor, PRACTICE_PASS, STEP_UP, PLANNED, PARTS, PART_ABOUT, partOf, chapterName } from './chapters.js';
+import { CHAPTERS, tempoFor, PRACTICE_PASS, STEP_UP, GATE_PASSES, PLANNED, PARTS, PART_ABOUT, partOf, chapterName } from './chapters.js';
 import { SONGS, parseSong, songChapter } from './songs.js';
 import { Store } from './stats.js';
 import { Input } from './input.js';
@@ -72,7 +72,7 @@ function map() {
   const card = ch => {
     const st = store.chapter(ch.id), open = store.unlocked(ch.id);
     const steps = ch.tempos.map((t, i) => `<span class="${st.done || i < st.step ? 'passed' : i === st.step ? 'current' : ''}">${t}</span>`).join('<i>→</i>');
-    const status = st.done ? '<span class="badge done">Complete</span>' : open && !st.lessonDone ? '<span class="badge">Start with the lesson</span>' : open && !store.canPlay(ch.id) ? '<span class="badge">Next: practice</span>' : open ? `<span class="badge">Tempo ${steps}${st.step === ch.tempos.length - 1 ? ` · gate ${st.topPasses}/3` : ''}</span>` : '<span class="badge locked">Locked: finish the chapter before, or test out</span>';
+    const status = st.done ? '<span class="badge done">Complete</span>' : open && !st.lessonDone ? '<span class="badge">Start with the lesson</span>' : open && !store.canPlay(ch.id) ? '<span class="badge">Next: practice</span>' : open ? `<span class="badge">Tempo ${steps}${st.step === ch.tempos.length - 1 ? ` · gate ${st.topPasses}/${GATE_PASSES}` : ''}</span>` : '<span class="badge locked">Locked: finish the chapter before, or test out</span>';
     const focus = open && !st.done && !CHAPTERS.slice(0, ch.id).some(c => store.unlocked(c.id) && !store.chapter(c.id).done) ? ' data-focus' : '';
     const sg = songsFor(ch.id), song = sg.length ? ` <span class="badge songb">♪ ${st.done ? '' : 'then '}${esc(sg.map(x => x.title).join(', '))}</span>` : '';
     return `<button class="chapter ${open ? '' : 'locked'}" data-ch="${ch.id}"${focus}><div class="num">${ch.id}</div><div><h3>${ch.name}</h3><p>${ch.goal}</p>${status}${song}</div></button>`;
@@ -340,7 +340,7 @@ function chapter(ch, note = '') {
           <button id="push" class="secondary">Push me · ${mk('push')} BPM <small>can fail</small></button>
         </div>
         <div class="row form"><label>Your tempo <input type="number" id="cbpm" min="30" max="200" value="${S.chapterBpm?.[ch.id] ?? mk('push') + 10}"> BPM</label><button id="custom" class="secondary">Play at your tempo</button></div>
-        <p class="small">Your tempo: any speed from 30 to 200. At or above ${mk('stretch')} BPM it counts like Stretch, slower like Comfortable. Stretch or Push at 88% or better raises your tempo step. At the top step, 3 gate passes (95% correct notes, 90% on time) complete the chapter; they add up, and a weaker run never takes one away. Comfortable never levels up.</p>`
+        <p class="small">Your tempo: any speed from 30 to 200. At or above ${mk('stretch')} BPM it counts like Stretch, slower like Comfortable. Stretch or Push at 88% or better raises your tempo step. At the top step, ${GATE_PASSES} gate passes (95% correct notes, 90% on time) complete the chapter; they add up, and a weaker run never takes one away. Comfortable never levels up.</p>`
         : `<p class="small">Unlocks after the ${hasPractice ? 'practice' : 'lesson'}.</p>`}</div>
       ${songsFor(ch.id).length ? `<div class="${stepCls(false, st.done)} songstep"><h2><span class="n">♪</span> Your song <small>a real piece that uses what this chapter teaches</small></h2>
         <div class="row">${songsFor(ch.id).map(sg => `<button class="${st.done ? '' : 'secondary'}" data-song="${sg.id}">${esc(sg.title)} <small>${esc(sg.composer)}</small></button>`).join('')}</div>

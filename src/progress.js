@@ -1,6 +1,6 @@
 // Overall progression: XP and levels, achievements and the road to sight-reading.
 // XP only comes from reading correctly and finishing steps, never from time spent (GAME_PLAN.md 10).
-import { CHAPTERS, PARTS, PLANNED } from './chapters.js';
+import { CHAPTERS, PARTS, PLANNED, GATE_PASSES } from './chapters.js';
 import { itemKey } from './music.js';
 import { dayRuns, dayKey } from './track.js';
 
@@ -121,7 +121,7 @@ export function chapterProgress(ch, st) {
   if (st.done) return 1;
   const pre = ch.practice === false ? (st.lessonDone ? 0.3 : 0) : (st.lessonDone ? 0.15 : 0) + (st.practiceDone ? 0.15 : 0);
   const n = ch.tempos.length;
-  return Math.min(0.99, pre + 0.7 * ((st.step + st.topPasses / 3) / n));
+  return Math.min(0.99, pre + 0.7 * ((st.step + st.topPasses / GATE_PASSES) / n));
 }
 export function road(store) {
   const built = CHAPTERS.map(ch => ({ id: ch.id, name: ch.name, p: chapterProgress(ch, store.chapter(ch.id)), open: store.unlocked(ch.id) }));

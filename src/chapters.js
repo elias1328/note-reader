@@ -106,6 +106,19 @@ export const CHAPTERS = [
     items: [...OCTAVE.map(T), ...['C3', 'D3', 'E3', 'F3', 'G3', 'A3', 'B3', 'C4'].map(B)], newNotes: [], intervals: true,
     maxLeap: 4, cells: EASY, cadences: CADENCE,
   },
+  {
+    id: 16, name: 'Hands together: long notes', mode: 'together', staff: 'grand', tempos: [50, 60, 70], bars: 8, hand: 'both',
+    goal: 'Both hands at once: the left hand holds whole and half notes while the right hand plays the melody. Notes above each other are played together.',
+    items: [...['C4', 'D4', 'E4', 'F4', 'G4'].map(T), ...['C3', 'D3', 'E3', 'F3', 'G3'].map(B)], newNotes: [], home: { treble: fromName('C4'), bass: fromName('C3') },
+    maxLeap: 1, cells: EASY, cadences: CADENCE, lhCells: [[4], [2, 2], [4], [2, 2], [2, 2]], lhLeap: 4,
+  },
+  {
+    id: 17, name: 'Hands together: both moving', mode: 'together', staff: 'grand', tempos: [50, 60, 70], bars: 8, hand: 'both',
+    goal: 'Both hands play quarter notes at once, in the same and in opposite directions. Read each beat as one picture.',
+    items: [...['C4', 'D4', 'E4', 'F4', 'G4'].map(T), ...['C3', 'D3', 'E3', 'F3', 'G3'].map(B)], newNotes: [], home: { treble: fromName('C4'), bass: fromName('C3') },
+    maxLeap: 1, cells: [[1, 1, 1, 1], [2, 1, 1], [1, 1, 2], [2, 2], [1, 1, 1, 1]], cadences: [[2, 2], [1, 1, 2], [4]],
+    lhCells: [[1, 1, 1, 1], [2, 1, 1], [1, 1, 2], [2, 2], [4]], lhLeap: 1,
+  },
 ];
 
 /** Run tempo for a chosen difficulty at the chapter's current tempo step. */
@@ -152,5 +165,5 @@ export const PLANNED = [
   [32, 5, 'The real page', 'Whole pieces at the marked tempo, with page turns. The final exam: a printed page you have never seen.'],
 ].map(([id, part, name, goal]) => ({ id, part, name, goal })).filter(p => !CHAPTERS[p.id]);   // built chapters leave the list
 /** Chapters 0–8 are part 0. */
-export const partOf = id => (id <= 8 ? 0 : id <= 15 ? 1 : PLANNED.find(p => p.id === id)?.part ?? 0);
+export const partOf = id => (id <= 8 ? 0 : id <= 15 ? 1 : id <= 17 ? 2 : PLANNED.find(p => p.id === id)?.part ?? 0);
 export const chapterName = id => CHAPTERS[id]?.name ?? PLANNED.find(p => p.id === id)?.name ?? `Chapter ${id}`;

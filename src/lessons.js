@@ -13,7 +13,8 @@ const tr = (name, extra) => n(name, 'treble', extra);
 const bs = (name, extra) => n(name, 'bass', extra);
 const rh = (dur, extra = {}) => ({ midi: 71, clef: 'rhythm', dur, ...extra });
 /** Real notation on a card (beams, dots, ties), written like a song: 'C4q C4e C4e | C4h.' */
-const score = (text, time = [4, 4], kind = 'treble') => ({ kind, score: parseSong({ id: 'lesson', time, rh: text }) });
+const score = (text, time = [4, 4], kind = 'treble', lh = null) => ({ kind: lh ? 'grand' : kind, score: parseSong({ id: 'lesson', time, rh: text, ...(lh ? { lh } : {}) }) });
+const both = (rhText, lhText, time = [4, 4]) => score(rhText, time, 'grand', lhText);
 const RHYTHM_SAY = 'Press any key to start: one bar of clicks, then play the rhythm as it reaches the blue line.';
 
 // ---------- the tutorial (basics) ----------
@@ -328,6 +329,34 @@ export const LESSONS = {
         task: { type: 'play', seq: [tr('C4'), tr('G4'), tr('E4'), tr('A4'), tr('D4'), bs('G3'), bs('C3'), bs('F3'), bs('A3')], say: 'Read and play.' } },
     ],
   },
+  16: {
+    title: 'Lesson: hands together',
+    cards: [
+      { title: 'Read up and down, too', text: `<p>Until now one hand played at a time. Now <b>both hands play together</b>. Notes lined up <b>one above the other</b> (on the same beat) are played <b>at the same moment</b>, even when they are on different staves.</p>
+          <p>Read music like this: across, as before, and at every beat also <b>down</b>: what does the right hand play, and the left?</p>`,
+        staff: both('E4q F4q G4h | E4q D4q C4h', 'C3w | G3h C3h') },
+      { title: 'The left hand holds', text: `<p>In this chapter the left hand plays <b>long notes</b> (whole and half notes) while the right hand plays the tune. Press the left note <b>with</b> the right one, then keep holding it while the right hand moves on.</p>
+          <p>Hands: right thumb on middle C, left little finger on low C.</p>`,
+        staff: both('C4q D4q E4q F4q | G4w', 'C3w | G3w'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Two long notes a bar', text: `<p>Now the left hand changes in the middle of the bar, on beat 3: <b>together with</b> the right hand's note there.</p>`,
+        staff: both('E4q E4q F4q G4q | G4q F4q E4h', 'C3h G3h | C3h C3h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>Tips: read the <b>left hand first</b> when it changes (it's slower), then the melody. If it's hard, use <b>Practice</b>: it waits until you have played <b>both notes</b> of each beat.</p>
+          <p>You need a MIDI keyboard for this part: computer keys can't play two octaves at once.</p>`, final: true },
+    ],
+  },
+  17: {
+    title: 'Lesson: both hands moving',
+    cards: [
+      { title: 'Both hands moving', text: `<p>Now the left hand plays quarter notes too. On many beats you play <b>two notes at once</b>, one per hand. Read each beat <b>as one picture</b>: top note and bottom note together.</p>`,
+        staff: both('C4q D4q E4q F4q | G4h G4h', 'C3q D3q E3q F3q | G3h C3h') },
+      { title: 'Same direction', text: `<p><b>Parallel motion</b>: both hands move the same way. Here they play the same notes an octave apart: same fingers in a mirror (right 1 2 3 4 5, left 5 4 3 2 1).</p>`,
+        staff: both('C4q D4q E4q F4q | G4q F4q E4q D4q | C4w', 'C3q D3q E3q F3q | G3q F3q E3q D3q | C3w'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Opposite directions', text: `<p><b>Contrary motion</b>: the hands move <b>away from each other</b> and back. Right thumb on middle C, left thumb on G3: the hands move apart, then come back together.</p>`,
+        staff: both('C4q D4q E4q F4q | E4q D4q C4h', 'G3q F3q E3q D3q | E3q F3q G3h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>In this chapter the left hand moves with the melody, sometimes together, sometimes in turns. Keep your eyes on the music: your hands know where the keys are.</p>
+          <p>Practice first (it waits for both notes), then Play.</p>`, final: true },
+    ],
+  },
 };
 
 /**
@@ -438,13 +467,19 @@ export function runLesson({ root, app, lesson, onDone, finalButtons = [{ id: 'do
         fx = ex.events.map(() => null);
         let extra = 0;
         const early = [], late = [];
+        // with pitch: every note must be played (both notes of a chord); without: one key per onset
+        const got = new Set();
         for (const pr of presses) {
-          const ob = onsets.findIndex((o, k) => !hit.has(k) && Math.abs(pr.beat - o) <= tol);
-          const ok = ob >= 0 && (!t.pitch || want.some(p => Math.abs(p.e.beat - onsets[ob]) < 1e-6 && p.e.midi === pr.midi));
-          if (!ok) { extra++; continue; }
-          hit.add(ob);
-          (pr.beat < onsets[ob] - 0.08 ? early : pr.beat > onsets[ob] + 0.08 ? late : []).push(ob);
-          want.filter(p => Math.abs(p.e.beat - onsets[ob]) < 1e-6).forEach(p => (fx[p.i] = { state: 'hit', timing: 'perfect', delta: 0, at: 0 }));
+          const ob = onsets.findIndex(o => Math.abs(pr.beat - o) <= tol);
+          if (ob < 0) { extra++; continue; }
+          const at = want.filter(p => Math.abs(p.e.beat - onsets[ob]) < 1e-6);
+          const note = t.pitch ? at.find(p => p.e.midi === pr.midi && !got.has(p.i)) : at.find(p => !got.has(p.i)) ?? (hit.has(ob) ? 'again' : null);
+          if (note === 'again') continue;   // any-key rhythm: a second key on a chord's beat is fine
+          if (!note) { extra++; continue; }
+          (t.pitch ? [note] : at).forEach(p => got.add(p.i));
+          if (!hit.has(ob)) (pr.beat < onsets[ob] - 0.08 ? early : pr.beat > onsets[ob] + 0.08 ? late : []).push(ob);
+          if (at.every(p => got.has(p.i))) hit.add(ob);
+          (t.pitch ? [note] : at).forEach(p => (fx[p.i] = { state: 'hit', timing: 'perfect', delta: 0, at: 0 }));
         }
         want.forEach(p => { if (!fx[p.i]) fx[p.i] = { state: 'miss', at: 0 }; });
         T0 = null;

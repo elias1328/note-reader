@@ -22,6 +22,7 @@ import { parseMidi, midiToSong, defaultOptions, noteTracks } from './midi.js';
 const root = document.getElementById('app');
 const app = { store: new Store(), input: new Input(), audio: new Audio(), menu: false, menuSince: 0 };
 const { store, input } = app;
+window.__noteReaderInput = input;   // automated play-tests only (to play chords in both hands)
 const S = store.state.settings;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 let screenKeys = null;   // per-screen keyboard shortcuts

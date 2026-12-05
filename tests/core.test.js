@@ -24,9 +24,10 @@ test('generator: 1000 seeds per chapter obey the rules', () => {
     const allowed = new Set((ch.items || []).map(i => `${i.clef}:${i.midi}`));
     for (let seed = 1; seed <= 1000; seed++) {
       const ex = generate(ch, { seed });
+      const hands = ch.mode === 'together' ? 2 : 1;   // hands together: each hand fills every bar
       const perBar = new Array(ex.bars).fill(0);
       ex.events.forEach(e => (perBar[e.bar] += e.dur));
-      assert.ok(perBar.every(b => Math.abs(b - ex.beatsPerBar) < 1e-9), `bar sums ${perBar}`);
+      assert.ok(perBar.every(b => Math.abs(b - hands * ex.beatsPerBar) < 1e-9), `bar sums ${perBar}`);
       assert.equal(ex.events[0].rest, false, 'never starts with a rest');
       const notes = ex.events.filter(e => !e.rest);
       if (ch.mode === 'rhythm') continue;
@@ -382,7 +383,10 @@ test('endless practice: open pieces flow on, join and trim cleanly', () => {
       }
       const ab = appendEx(a, b);
       assert.equal(ab.bars, 8); assert.equal(ab.totalBeats, a.totalBeats + b.totalBeats);
-      ab.events.forEach((e, i) => i && assert.ok(e.beat >= ab.events[i - 1].beat + ab.events[i - 1].dur - 1e-9));
+      for (const clef of ['treble', 'bass', 'rhythm']) {   // each hand's notes follow one another
+        const hand = ab.events.filter(e => e.clef === clef);
+        hand.forEach((e, i) => i && assert.ok(e.beat >= hand[i - 1].beat + hand[i - 1].dur - 1e-9));
+      }
       const d = dropBars(ab, 4);
       assert.equal(d.ex.bars, 4); assert.equal(d.events, a.events.length); assert.equal(d.beats, a.totalBeats);
       assert.deepEqual(d.ex.events.map(e => [e.beat, e.midi, e.bar]), b.events.map(e => [e.beat, e.midi, e.bar]));
@@ -528,4 +532,24 @@ test('chapters 9-11: eighths, 3/4 and ties are generated, and ties are held not 
     assert.equal(timed.length, e11.events.filter(e => !e.rest && !e.tie).length);
   }
   assert.ok(eighths > 500 && threes === 200 && ties > 50 && dotted > 100, `${eighths} ${threes} ${ties} ${dotted}`);
+});
+
+test('hands together: the left hand fills every bar under the melody and mostly sounds good with it', () => {
+  for (const id of [16, 17]) {
+    const ch = CHAPTERS[id];
+    let pairs = 0, good = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const ex = generate(ch, { seed });
+      const rh = ex.events.filter(e => e.clef === 'treble'), lh = ex.events.filter(e => e.clef === 'bass');
+      assert.ok(lh.length > 0 && lh.every(e => !e.rest), 'the left hand always plays');
+      assert.equal(lh.at(-1).midi, 48); assert.equal(rh.filter(e => !e.rest).at(-1).midi, 60);   // both end on C
+      for (const r of rh.filter(e => !e.rest)) {
+        const l = lh.find(e => e.beat <= r.beat + 1e-9 && e.beat + e.dur > r.beat + 1e-9);
+        if (Math.abs(l.beat - r.beat) > 1e-9) continue;   // struck together
+        pairs++;
+        if ([0, 3, 4, 7, 8, 9].includes((((r.midi - l.midi) % 12) + 12) % 12)) good++;
+      }
+    }
+    assert.ok(good / pairs > 0.85, `${CHAPTERS[id].name}: ${Math.round((100 * good) / pairs)}% of notes struck together are consonant`);
+  }
 });

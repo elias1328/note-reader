@@ -29,16 +29,61 @@ export function generate(ch, { seed = Date.now(), bpm = ch.tempos?.[0] ?? 60, we
   if (ch.mode === 'rhythm') notes.forEach(e => { e.clef = 'rhythm'; });
   else if (ch.mode === 'landmarks') pickLandmarks(ch, notes, rng, weights, !open);
   else if (ch.mode === 'alternate') alternate(ch, notes, rng, weights, bars, open);
+  else if (ch.mode === 'together') {
+    const pool = clef => ch.items.map((it, i) => ({ ...it, i })).filter(it => it.clef === clef).sort((a, b) => a.midi - b.midi);
+    melody(pool('treble'), notes, rng, weights, ch.maxLeap ?? 1, { end: !open, from, home: homeOf(ch, 'treble') });
+    events.forEach(e => { if (e.rest) e.clef = 'treble'; });
+    events.push(...leftHand(ch, events, pool('bass'), rng, weights, bars, L, open));
+    events.sort((a, b) => a.beat - b.beat || (a.clef === 'treble' ? -1 : 1));
+  }
   else melody(ch.items.map((it, i) => ({ ...it, i })).sort((a, b) => a.midi - b.midi), notes, rng, weights, ch.maxLeap ?? 1, { end: !open, from, home: homeOf(ch, ch.items[0]?.clef), leapy: ch.intervals });
-  // rests are drawn on the staff of the hand that is playing around them
+  // rests are drawn on the staff of the hand that is playing around them (hands together: the right hand's)
   let clef = notes[0]?.clef;
-  events.forEach(e => { if (e.rest) e.clef = clef; else clef = e.clef; });
+  events.forEach(e => { if (e.rest) e.clef = e.clef ?? clef; else clef = e.clef; });
   // 3. ties (chapter 11 on): join a note to the next one, over the bar line or over the middle of the bar
   if (ch.ties) addTies(events, rng, ch.ties, L);
   return { seed, bpm, chapter: ch.id, beatsPerBar: L, time, bars, totalBeats: beat, events };
 }
 
 const itemWeight = (weights, i) => 1 + (weights?.[i] ?? 0);
+
+// How well two notes sound together, by the distance in semitones (octaves folded):
+// unison/octave, 3rds, 5ths and 6ths sound good; 2nds, 7ths and the tritone clash.
+const CONSONANCE = [1, 0.05, 0.15, 1, 1, 0.45, 0.05, 1, 1, 1, 0.15, 0.05];
+// upper note first: a 4th above the bass is weaker than a 5th
+const blend = (upper, lower) => CONSONANCE[(((upper - lower) % 12) + 12) % 12];
+
+/**
+ * Hands together: the left hand under a right-hand melody (already written in rhEvents).
+ * Its rhythm comes from ch.lhCells (long notes in chapter 16, moving quarters in 17); each note is chosen
+ * to sound good with everything the right hand plays during it, moving smoothly (at most ch.lhLeap steps),
+ * and it ends on the home note.
+ */
+function leftHand(ch, rhEvents, pool, rng, weights, bars, L, open) {
+  const out = [];
+  let beat = 0;
+  for (let bar = 0; bar < bars; bar++) {
+    const last = !open && bar === bars - 1;
+    const cell = last ? [L] : rng.pick(ch.lhCells);
+    for (const d of cell) { out.push({ beat, dur: d, rest: false, midi: null, clef: 'bass', bar }); beat += d; }
+  }
+  const home = homeOf(ch, 'bass') ?? pool[0].midi, leap = ch.lhLeap ?? 2;
+  let p = pool.findIndex(it => it.midi === home);
+  out.forEach((e, k) => {
+    const rh = rhEvents.filter(r => !r.rest && r.beat < e.beat + e.dur - 1e-6 && r.beat + r.dur > e.beat + 1e-6);
+    if (k === out.length - 1 && !open) { e.midi = home; return; }
+    const opts = pool.map((it, j) => j).filter(j => k === 0 || Math.abs(j - p) <= leap);
+    const w = opts.map(j => {
+      // the note sounding when this one starts matters most; a repeated note is fine for long notes, less so for quarters
+      const fit = rh.reduce((t, r) => t * (r.beat <= e.beat + 1e-6 ? blend(r.midi, pool[j].midi) ** 3 : 0.5 + blend(r.midi, pool[j].midi) / 2), 1);
+      const move = k === 0 ? 1 : j === p ? (e.dur >= 2 ? 0.8 : 0.3) : Math.abs(j - p) === 1 ? 1 : 0.6;
+      return Math.max(1e-4, fit) * move * itemWeight(weights, pool[j].i);
+    });
+    p = opts[rng.weighted(w)];
+    e.midi = pool[p].midi;
+  });
+  return out;
+}
 
 /**
  * Tie some notes to the next note: the next note takes the same pitch and is held, not played again.

@@ -94,7 +94,7 @@ function comingNext() {
 }
 
 // ---------- songs ----------
-const songReady = sg => sg.chapter == null ? true : sg.chapter <= 8 ? store.unlocked(sg.chapter) : CHAPTERS.every(c => store.chapter(c.id).done);
+const songReady = sg => sg.chapter == null ? true : CHAPTERS[sg.chapter] ? store.unlocked(sg.chapter) : CHAPTERS.every(c => store.chapter(c.id).done);
 function songs() {
   const list = [...SONGS].sort((a, b) => a.chapter - b.chapter);
   const cards = list.map(sg => {

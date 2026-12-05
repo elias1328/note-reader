@@ -76,6 +76,12 @@ Rhythm runs through everything: each chapter adds one small new thing. Every cha
 - **Chapters 0–17 work with one note at a time per hand** (microphone mode on iPad can cover them); **from chapter 24 on, a MIDI keyboard is needed** (chords).
 - Each chapter has **three tempo steps**; the gate is passed at the top step. **Testing out** is always possible.
 - **Songs** (public-domain melodies in easy arrangements) are tagged with the chapter they need. They are for enjoyment and transfer: replays never advance chapters (law 2).
+- **Song difficulty levels (planned).** Every built-in song gets four arrangements, each tagged with the chapter it needs:
+  - **Easy:** the melody in the right hand, simple rhythm (quarters and halves), in C position where possible.
+  - **Medium:** the real rhythm of the melody (eighths, dots, ties) plus a left hand of long notes (roots, whole and half notes).
+  - **Hard:** a moving left hand (root and 5th, broken chords or a waltz bass), the melody with its real range and accidentals.
+  - **Expert:** a full piano arrangement for both hands, written to sound good: chords under the melody, Alberti or stride bass, octaves, fills and runs, and the original key. This is the end goal: reading a real-sounding piece at tempo.
+  - Each level is its own entry with its own best score; the song page shows all four and which ones you are ready for. Imported MIDI files have one level (what the file contains).
 
 ---|---|---|---|---|---|---|---|
 | 0 | **Pulse** | Rhythm only: any key counts | none | whole, half, quarter, quarter rest, 4/4 | either | 60 → 90 | mic or MIDI |

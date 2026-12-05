@@ -26,7 +26,7 @@ test('generator: 1000 seeds per chapter obey the rules', () => {
       const ex = generate(ch, { seed });
       const perBar = new Array(ex.bars).fill(0);
       ex.events.forEach(e => (perBar[e.bar] += e.dur));
-      assert.ok(perBar.every(b => b === 4), `bar sums ${perBar}`);
+      assert.ok(perBar.every(b => Math.abs(b - ex.beatsPerBar) < 1e-9), `bar sums ${perBar}`);
       assert.equal(ex.events[0].rest, false, 'never starts with a rest');
       const notes = ex.events.filter(e => !e.rest);
       if (ch.mode === 'rhythm') continue;
@@ -39,7 +39,7 @@ test('generator: 1000 seeds per chapter obey the rules', () => {
       if (ch.mode === 'melody' || ch.mode === 'alternate') {
         for (let i = 1; i < notes.length; i++) {
           if (notes[i].clef !== notes[i - 1].clef) continue;   // hand change
-          assert.ok(Math.abs(dia(notes[i].midi) - dia(notes[i - 1].midi)) <= Math.max(1, ch.maxLeap), `ch ${ch.id}: leap too big`);
+          assert.ok(Math.abs(dia(notes[i].midi) - dia(notes[i - 1].midi)) <= Math.max(1, ch.maxLeap) + (notes[i - 1].tie ? 1 : 0), `ch ${ch.id}: leap too big`);   // a tie can stretch the next leap by one step
         }
       }
       ex.events.filter(e => e.rest).forEach(e => assert.ok(e.clef, 'rests have a staff'));
@@ -503,4 +503,26 @@ test('midi: one track is split at middle C; bars can be chosen', () => {
   assert.equal(later.rh, 'D5w');
   assert.equal(later.lh, undefined);
   assert.throws(() => parseMidi(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])), /not a MIDI/);
+});
+
+test('chapters 9-11: eighths, 3/4 and ties are generated, and ties are held not replayed', () => {
+  const ch9 = CHAPTERS[9], ch10 = CHAPTERS[10], ch11 = CHAPTERS[11];
+  let eighths = 0, threes = 0, ties = 0, dotted = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    eighths += generate(ch9, { seed }).events.filter(e => e.dur === 0.5).length;
+    const e10 = generate(ch10, { seed });
+    assert.deepEqual(e10.time, [3, 4]);
+    threes += e10.events.at(-1).dur === 3 ? 1 : 0;
+    const e11 = generate(ch11, { seed });
+    dotted += e11.events.filter(e => e.dur === 1.5).length;
+    for (const e of e11.events.filter(e => e.tie)) {
+      const before = e11.events[e11.events.indexOf(e) - 1];
+      assert.equal(before.midi, e.midi, 'a tie joins the same pitch');
+      assert.ok(before.bar !== e.bar || e.beat - e.bar * 4 === 2, 'ties only over the bar line or the middle of the bar');
+      ties++;
+    }
+    const timed = toTimedNotes(e11);
+    assert.equal(timed.length, e11.events.filter(e => !e.rest && !e.tie).length);
+  }
+  assert.ok(eighths > 500 && threes === 200 && ties > 50 && dotted > 100, `${eighths} ${threes} ${ties} ${dotted}`);
 });

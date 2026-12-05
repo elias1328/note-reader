@@ -8,6 +8,10 @@ const T = n => item('treble', n), B = n => item('bass', n);
 
 const EASY = [[4], [2, 2], [2, 1, 1], [1, 1, 2], [1, 1, 1, 1], [2, -2], [1, 1, -2], [1, 1, 1, -1]];
 const CADENCE = [[4], [2, 2], [2, -2]];
+const OCTAVE = ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'];
+// eighths: in pairs on the beat (count "1 and"), now and then an eighth rest on the "and"
+const EIGHTHS = [[1, 1, 0.5, 0.5, 1], [0.5, 0.5, 1, 1, 1], [1, 0.5, 0.5, 1, 1], [0.5, 0.5, 0.5, 0.5, 1, 1], [1, 1, 1, 0.5, 0.5],
+  [2, 0.5, 0.5, 1], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1], [1, 1, 2], [1, 0.5, -0.5, 2], [0.5, 0.5, 1, 0.5, 0.5, 1]];
 
 export const CURRICULUM_VERSION = 2;
 
@@ -58,6 +62,25 @@ export const CHAPTERS = [
     goal: 'Recognise the landmark notes instantly, one per beat, on both staves. Other notes are read as steps from them.',
     items: [B('C3'), B('F3'), T('C4'), B('C4'), T('G4'), T('C5')], newNotes: ['C4'], cells: [[1, 1, 1, 1]], cadences: [[4]],
   },
+  {
+    id: 9, name: 'Eighth notes', mode: 'melody', staff: 'treble', tempos: [50, 60, 70], bars: 8, hand: 'right',
+    goal: 'Two notes in one beat: count "1 and 2 and". Eighths are joined by a beam; alone, an eighth has a flag.',
+    items: OCTAVE.map(T), newNotes: [], maxLeap: 2, cells: EIGHTHS, cadences: [[2, 2], [4], [1, 1, 2], [0.5, 0.5, 1, 2]],
+  },
+  {
+    id: 10, name: 'Three-four time', mode: 'alternate', staff: 'grand', tempos: [60, 70, 80], bars: 8, hand: 'both', time: [3, 4],
+    goal: 'Three beats in a bar, the waltz: ONE two three. The dotted half note fills a whole 3/4 bar.',
+    items: [...OCTAVE.map(T), ...['C3', 'D3', 'E3', 'F3', 'G3'].map(B)], newNotes: [], maxLeap: 2,
+    cells: [[3], [2, 1], [1, 2], [1, 1, 1], [1, 0.5, 0.5, 1], [0.5, 0.5, 1, 1], [2, -1], [1, 1, -1], [1, -1, 1]],
+    cadences: [[3], [2, 1], [1, 2]],
+  },
+  {
+    id: 11, name: 'Dots and ties', mode: 'melody', staff: 'treble', tempos: [50, 60, 70], bars: 8, hand: 'right',
+    goal: 'A dot adds half the note again: the dotted quarter and eighth. A tie joins two notes into one longer one: play once, hold.',
+    items: OCTAVE.map(T), newNotes: [], maxLeap: 2, ties: 0.3,
+    cells: [[1.5, 0.5, 1, 1], [1, 1, 1.5, 0.5], [1.5, 0.5, 2], [3, 1], [2, 1.5, 0.5], [1, 1, 1, 1], [2, 1, 1], [1, 0.5, 0.5, 2], [1, 1, 2]],
+    cadences: [[2, 2], [4], [1.5, 0.5, 2], [3, 1]],
+  },
 ];
 
 /** Run tempo for a chosen difficulty at the chapter's current tempo step. */
@@ -102,7 +125,7 @@ export const PLANNED = [
   [30, 5, 'More keys', 'A, E, E♭ and A♭ major; B, F♯, C and G minor: up to four sharps or flats.'],
   [31, 5, 'Markings', 'Dynamics, slurs, staccato, repeats, first and second endings, D.C. al Fine.'],
   [32, 5, 'The real page', 'Whole pieces at the marked tempo, with page turns. The final exam: a printed page you have never seen.'],
-].map(([id, part, name, goal]) => ({ id, part, name, goal }));
+].map(([id, part, name, goal]) => ({ id, part, name, goal })).filter(p => !CHAPTERS[p.id]);   // built chapters leave the list
 /** Chapters 0–8 are part 0. */
-export const partOf = id => (id <= 8 ? 0 : PLANNED.find(p => p.id === id)?.part ?? 0);
+export const partOf = id => (id <= 8 ? 0 : id <= 15 ? 1 : PLANNED.find(p => p.id === id)?.part ?? 0);
 export const chapterName = id => CHAPTERS[id]?.name ?? PLANNED.find(p => p.id === id)?.name ?? `Chapter ${id}`;

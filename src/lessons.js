@@ -4,12 +4,17 @@ import { StaffView } from './render.js';
 import { KeyboardView } from './keyboard.js';
 import { ghostTracker, hintUpdater } from './assist.js';
 import { noteName, fromName, defaultClef } from './music.js';
+import { parseSong } from './songs.js';
+import { playable } from './notation.js';
 
 // ---------- helpers for writing lessons ----------
 const n = (name, clef, extra = {}) => ({ midi: fromName(name), clef, ...extra });
 const tr = (name, extra) => n(name, 'treble', extra);
 const bs = (name, extra) => n(name, 'bass', extra);
 const rh = (dur, extra = {}) => ({ midi: 71, clef: 'rhythm', dur, ...extra });
+/** Real notation on a card (beams, dots, ties), written like a song: 'C4q C4e C4e | C4h.' */
+const score = (text, time = [4, 4], kind = 'treble') => ({ kind, score: parseSong({ id: 'lesson', time, rh: text }) });
+const RHYTHM_SAY = 'Press any key to start: one bar of clicks, then play the rhythm as it reaches the blue line.';
 
 // ---------- the tutorial (basics) ----------
 export const BASICS = {
@@ -201,6 +206,55 @@ export const LESSONS = {
         task: { type: 'play', seq: [bs('C3'), bs('F3'), tr('C4'), tr('G4'), tr('C5'), bs('C4')], say: 'Read and play.' } },
     ],
   },
+  9: {
+    title: 'Lesson: eighth notes',
+    cards: [
+      { title: 'Half a beat', text: `<p>A <b>quarter note</b> lasts 1 beat. An <b>eighth note</b> lasts <b>half a beat</b>: two eighths fit in one beat.</p>
+          <p>Eighths next to each other are joined by a <b>beam</b> (the thick line). An eighth on its own has a <b>flag</b> instead. Same length.</p>
+          <p>Count the beats "<b>1 and 2 and 3 and 4 and</b>": a quarter takes "1 and", an eighth pair is "1" and "and".</p>`,
+        staff: score('G4q G4e G4e G4e G4e G4q') },
+      { title: 'Play it: 1 and 2 and', text: `<p>Any key counts here: only the rhythm. Two quarters, then an eighth pair, then a quarter.</p><p>Count out loud with the clicks: "1, 2, 3 and 4".</p>`,
+        staff: score('C4q C4q C4e C4e C4q'), task: { type: 'rhythm', bpm: 70, say: RHYTHM_SAY } },
+      { title: 'More eighths', text: `<p>Four eighths in a row: "1 and 2 and". Keep them even, like a ticking clock.</p>`,
+        staff: score('C4e C4e C4e C4e C4q C4q | C4e C4e C4q C4e C4e C4q'), task: { type: 'rhythm', bpm: 70, say: RHYTHM_SAY } },
+      { title: 'Eighths with notes', text: `<p>Now read the notes too: steps up and down, two in a beat. Eighths usually move by step, so read the <b>direction</b> (up or down) and keep going.</p>`,
+        staff: score('C4e D4e E4e F4e G4q G4q | G4e F4e E4e D4e C4h'), task: { type: 'rhythm', pitch: true, bpm: 60, say: RHYTHM_SAY } },
+      { title: 'The eighth rest', text: `<p>The <b>eighth rest</b> looks like a 7 with a dot: silent for half a beat. Here it is on the "and" of beat 2: play "1, 2" and stay silent on "and".</p>`,
+        staff: score('C4q C4e re C4h'), task: { type: 'rhythm', bpm: 70, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>In this chapter the music has eighth pairs among the quarters. Read <b>a beat at a time</b>: one quarter, or one beamed pair.</p>
+          <p>The tempos start lower (50 BPM): eighths come twice as fast as the beat.</p>`, final: true },
+    ],
+  },
+  10: {
+    title: 'Lesson: three-four time',
+    cards: [
+      { title: 'Three beats in a bar', text: `<p>The time signature <b>3 over 4</b> means <b>3 beats</b> in every bar (each beat a quarter note). Count "<b>ONE</b> two three, <b>ONE</b> two three": the first beat is the strongest. That's the waltz.</p>
+          <p>The click on beat 1 is the higher one.</p>`,
+        staff: score('C4q D4q E4q | F4h E4q | D4h.', [3, 4]) },
+      { title: 'The dotted half note: 3 beats', text: `<p>A <b>dot</b> after a note makes it half as long again. A half note is 2 beats, so a <b>dotted half</b> is 2 + 1 = <b>3 beats</b>: it fills a 3/4 bar.</p>`,
+        staff: score('C4h C4q | C4q C4q C4q | C4h.', [3, 4]), task: { type: 'rhythm', bpm: 80, say: RHYTHM_SAY } },
+      { title: 'A waltz', text: `<p>Read the notes and keep the "ONE two three".</p>`,
+        staff: score('E4q F4q G4q | G4h E4q | F4q E4q D4q | C4h.', [3, 4]), task: { type: 'rhythm', pitch: true, bpm: 70, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>In this chapter the melody passes between your hands, in 3/4. Watch the time signature at the start: from now on it isn't always 4.</p>`, final: true },
+    ],
+  },
+  11: {
+    title: 'Lesson: dots and ties',
+    cards: [
+      { title: 'The dot', text: `<p>A dot adds <b>half the note again</b>. Dotted half note: 2 + 1 = 3 beats. <b>Dotted quarter</b>: 1 + ½ = <b>1½ beats</b>.</p>
+          <p>A dotted quarter is usually followed by an eighth, so together they make 2 beats: "<b>1 (2) and</b>": play on 1, hold through 2, play on the "and".</p>`,
+        staff: score('C4h. C4q | C4q. C4e C4h') },
+      { title: 'Play the dotted rhythm', text: `<p>Long-short, long-short. Count "1, 2 and, 3, 4".</p>`,
+        staff: score('C4q. C4e C4q C4q | C4q. C4e C4h'), task: { type: 'rhythm', bpm: 60, say: RHYTHM_SAY } },
+      { title: 'Ties', text: `<p>A <b>tie</b> is a curve joining two notes of the <b>same pitch</b>. They become one note: <b>play it once</b> and hold it for both lengths.</p>
+          <p>Ties are used when a note is too long for what is left of the bar (it continues over the bar line), or to keep beat 3 visible in the middle of a 4/4 bar.</p>
+          <p>(A curve joining <i>different</i> notes is a slur: play them smoothly. That comes later.)</p>`,
+        staff: score('D4q E4q ~E4q D4q | C4h ~C4h') },
+      { title: 'Play through the tie', text: `<p>Don't play the tied note again: keep holding.</p>`,
+        staff: score('C4q C4q E4h | ~E4q D4q C4h'), task: { type: 'rhythm', pitch: true, bpm: 60, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>In this chapter: dotted quarters and eighths, dotted halves, and ties. For a tie, the second note is <b>not</b> played.</p>`, final: true },
+    ],
+  },
 };
 
 /**
@@ -248,6 +302,9 @@ export function runLesson({ root, app, lesson, onDone, finalButtons = [{ id: 'do
     kb = new KeyboardView($('kb'));
     unfollow = kb.follow(input); ghosts = ghostTracker(input); setHints = hintUpdater(kb);
     view = card.staff ? new StaffView($('cv'), card.staff.kind) : null;
+    const ex = card.staff?.score ?? null;
+    let beat = 0, fx = [];   // a score card: the music as on a real page, scrolling while you play it
+    if (ex) { view.layout(ex); view.playX = view.panel + view.SP * 4.4; }
     const t = card.task;
     const done = msg => { $('say').innerHTML = `✓ ${msg ?? 'Well done!'} ${last ? '' : 'Press <b>Next</b> (or Enter), or <b>Again</b> to repeat.'}`; $('say').classList.add('ok'); if ($('next')) $('next').disabled = false; };
 
@@ -297,9 +354,57 @@ export function runLesson({ root, app, lesson, onDone, finalButtons = [{ id: 'do
       });
     }
 
+    if (t?.type === 'rhythm') {
+      // tap a rhythm with the clicks: one bar of count-in, then the music scrolls to the blue line
+      const beatMs = 60000 / (t.bpm ?? 70), L = ex.beatsPerBar, want = playable(ex);
+      const onsets = [...new Set(want.map(p => p.e.beat))];
+      let T0 = null, presses = [], timer = 0;
+      $('say').textContent = t.say;
+      const finish = () => {
+        const hit = new Set(), tol = 0.2;
+        fx = ex.events.map(() => null);
+        let extra = 0;
+        const early = [], late = [];
+        for (const pr of presses) {
+          const ob = onsets.findIndex((o, k) => !hit.has(k) && Math.abs(pr.beat - o) <= tol);
+          const ok = ob >= 0 && (!t.pitch || want.some(p => Math.abs(p.e.beat - onsets[ob]) < 1e-6 && p.e.midi === pr.midi));
+          if (!ok) { extra++; continue; }
+          hit.add(ob);
+          (pr.beat < onsets[ob] - 0.08 ? early : pr.beat > onsets[ob] + 0.08 ? late : []).push(ob);
+          want.filter(p => Math.abs(p.e.beat - onsets[ob]) < 1e-6).forEach(p => (fx[p.i] = { state: 'hit', timing: 'perfect', delta: 0, at: 0 }));
+        }
+        want.forEach(p => { if (!fx[p.i]) fx[p.i] = { state: 'miss', at: 0 }; });
+        T0 = null;
+        if (hit.size === onsets.length && !extra) return done(`All ${onsets.length} in time.`);
+        const tips = [];
+        if (hit.size < onsets.length) tips.push(`${hit.size} of ${onsets.length} notes in time`);
+        if (extra) tips.push(`${extra} extra or wrong key${extra > 1 ? 's' : ''}${ex.events.some(e => e.tie) ? ' (a tied note is not played again)' : ''}`);
+        if (early.length > late.length + 1) tips.push('you tend to rush: wait for the click');
+        else if (late.length > early.length + 1) tips.push('a little late: play right on the click');
+        $('say').innerHTML = `${tips.join(' · ')}. Press any key to try again.`;
+      };
+      offTask = input.on(e => {
+        if (e.type !== 'on') return;
+        const now = performance.now();
+        if (T0 == null) {
+          if (timer) return;
+          audio.ensure(); fx = [];
+          T0 = now + 400 + L * beatMs; presses = [];
+          for (let b = -L; b < ex.totalBeats; b++) audio.click(T0 + b * beatMs, ((b % L) + L) % L === 0);
+          $('say').textContent = 'Listen to one bar of clicks, then play.';
+          timer = setTimeout(() => { timer = 0; finish(); }, T0 - now + ex.totalBeats * beatMs + 300);
+          timers.push(timer);
+          return;
+        }
+        presses.push({ beat: (now - T0) / beatMs, midi: e.midi });
+      });
+      beat = () => (T0 == null ? 0 : (performance.now() - T0) / beatMs);
+    }
+
     const loop = () => {
       const now = performance.now();
-      if (view) view.still(notes, now, ghosts.list(now));
+      if (view && ex) view.frame(typeof beat === 'function' ? beat() : beat, fx, new Set(), now, ghosts.list(now));
+      else if (view) view.still(notes, now, ghosts.list(now));
       setHints(hints);
       raf = requestAnimationFrame(loop);
     };

@@ -10,12 +10,13 @@ import { makeRng } from './rng.js';
  */
 export function generate(ch, { seed = Date.now(), bpm = ch.tempos?.[0] ?? 60, weights = null, bars = ch.bars, open = false, from = null } = {}) {
   const rng = makeRng(seed);
+  const time = ch.time ?? [4, 4], L = (time[0] * 4) / time[1];
   // 1. rhythm: one cell per bar, phrases of 4 bars end on a cadence cell
   const rhythm = [];
   for (let b = 0; b < bars; b++) {
     const last = !open && b === bars - 1, phraseEnd = b % 4 === 3;
-    let cell = last ? [4] : phraseEnd ? rng.pick(ch.cadences) : rng.pick(ch.cells);
-    if (b === 0 && cell[0] < 0) cell = [1, 1, 1, 1]; // never start with a rest
+    let cell = last ? (ch.finalCell ?? [L]) : phraseEnd ? rng.pick(ch.cadences) : rng.pick(ch.cells);
+    if (b === 0 && cell[0] < 0) cell = rng.pick(ch.cells.filter(c => c[0] > 0)); // never start with a rest
     rhythm.push(cell);
   }
   const events = [];
@@ -32,10 +33,28 @@ export function generate(ch, { seed = Date.now(), bpm = ch.tempos?.[0] ?? 60, we
   // rests are drawn on the staff of the hand that is playing around them
   let clef = notes[0]?.clef;
   events.forEach(e => { if (e.rest) e.clef = clef; else clef = e.clef; });
-  return { seed, bpm, chapter: ch.id, beatsPerBar: 4, bars, totalBeats: beat, events };
+  // 3. ties (chapter 11 on): join a note to the next one, over the bar line or over the middle of the bar
+  if (ch.ties) addTies(events, rng, ch.ties, L);
+  return { seed, bpm, chapter: ch.id, beatsPerBar: L, time, bars, totalBeats: beat, events };
 }
 
 const itemWeight = (weights, i) => 1 + (weights?.[i] ?? 0);
+
+/**
+ * Tie some notes to the next note: the next note takes the same pitch and is held, not played again.
+ * Only where a tie is how music is really written: across a bar line, or (in 4/4) across the middle of the bar.
+ * Never the first or last note, never more than one tie in a row.
+ */
+export function addTies(events, rng, chance, L) {
+  for (let i = 1; i < events.length - 2; i++) {
+    const a = events[i], b = events[i + 1];
+    if (a.rest || b.rest || a.tie || a.clef !== b.clef || b.beat + b.dur >= events.at(-1).beat + events.at(-1).dur) continue;
+    const pos = b.beat - b.bar * L, overBar = b.bar !== a.bar, overMiddle = L === 4 && Math.abs(pos - 2) < 1e-6 && a.dur <= 1;
+    if (!(overBar || overMiddle) || Math.abs(a.midi - b.midi) > 2 || rng.int(1000) / 1000 >= chance) continue;
+    b.midi = a.midi; b.tie = true;
+    i++;   // the note after the tie is played normally
+  }
+}
 
 /**
  * Stepwise melody over `pool` (sorted low to high), moving at most `maxLeap` items at a time,

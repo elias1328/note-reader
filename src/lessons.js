@@ -458,6 +458,57 @@ export const LESSONS = {
       { title: 'Ready', text: `<p>Each piece is in <b>E minor or D minor</b>. One sharp or one flat, then watch for the raised 7th.</p>`, final: true },
     ],
   },
+  24: {
+    title: 'Lesson: two notes at once',
+    cards: [
+      { title: 'Read the gap', text: `<p>Two notes on <b>one stem</b> are played <b>together</b>. Don't read them as two names: read the <b>gap</b>, like in chapter 15.</p>
+          <p><b>3rd</b>: line-line or space-space, touching. <b>5th</b>: one more line or space between. <b>6th</b>: one on a line, one in a space, far apart.</p>`,
+        staff: score('[C4 E4]h [E4 G4]h | [C4 G4]h [D4 A4]h | [E4 C5]h [G4 E5]h | [C4 E4]w') },
+      { title: 'Your fingers know the shapes', text: `<p>A 3rd is fingers <b>1 and 3</b>, a 5th <b>1 and 5</b>, a 6th <b>1 and 5</b> stretched one key further. Play these 3rds: move the whole hand up.</p>`,
+        staff: score('[C4 E4]q [D4 F4]q [E4 G4]q [F4 A4]q | [G4 B4]q [F4 A4]q [E4 G4]h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'In the left hand', text: `<p>The left hand plays 5ths and 3rds: the low note is the <b>name of the chord</b> it belongs to. C and G (a 5th), F and C, G and D.</p>`,
+        staff: both('E4h G4h | [C5 A4]h [B4 G4]h | C5w', '[C3 G3]w | [F2 C3]h [G2 D3]h | [C3 G3]w'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>Both hands play <b>two notes at once</b> now and then. Read each pair as one shape: 3rd, 5th or 6th.</p>`, final: true },
+    ],
+  },
+  25: {
+    title: 'Lesson: major and minor triads',
+    cards: [
+      { title: 'The snowman', text: `<p>Three notes stacked in 3rds make a <b>triad</b>: all on lines or all in spaces, like a snowman. The <b>lowest note</b> is the root and names the chord.</p>
+          <p><b>C</b> = C E G, <b>F</b> = F A C, <b>G</b> = G B D: these sound bright, they are <b>major</b>. <b>Am</b> = A C E, <b>Dm</b> = D F A, <b>Em</b> = E G B: these sound darker, they are <b>minor</b>.</p>`,
+        staff: { ...both('[C4 E4 G4]w | [A3 C4 E4]w', '[C3 E3 G3]w | [A2 C3 E3]w') } },
+      { title: 'Play them', text: `<p>Left hand, fingers <b>5 3 1</b>: every triad is the same shape, the hand just moves to a new root.</p>`,
+        staff: both('R | R | R | R', '[C3 E3 G3]w | [F2 A2 C3]w | [G2 B2 D3]w | [C3 E3 G3]w'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Major and minor', text: `<p>C and Am share two notes (C and E); F and Dm share F and A. Listen to how the minor chord darkens.</p>`,
+        staff: both('E4h G4h | E4h C4h | A4h F4h | G4w', '[C3 E3 G3]w | [A2 C3 E3]w | [D3 F3 A3]w | [G2 B2 D3]w'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>The left hand plays triads in root position: find the <b>lowest note</b>, put finger 5 on it, and the shape does the rest. The melody uses the chord's notes.</p>`, final: true },
+    ],
+  },
+  26: {
+    title: 'Lesson: inversions and progressions',
+    cards: [
+      { title: 'The same chord, other shapes', text: `<p>C E G, E G C and G C E are all a C chord: the notes are the same, only the order changes. These are <b>inversions</b>. One pair of notes is a 4th apart, so the snowman gets a gap.</p>
+          <p>To name an inverted chord, find the note just <b>above the gap</b>: that's the root.</p>`,
+        staff: both('R | R | R', '[C3 E3 G3]w | [E3 G3 C4]w | [G2 C3 E3]w') },
+      { title: 'I – IV – V – I', text: `<p>The most common progression in music: <b>C, F, G, C</b>. With inversions the hand stays put: <b>C E G → C F A → B D G → C E G</b>. Only the nearest fingers move.</p>`,
+        staff: both('R | R | R | R', '[C3 E3 G3]w | [C3 F3 A3]w | [B2 D3 G3]w | [C3 E3 G3]w'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'With a melody', text: `<p>The melody on top, the progression below.</p>`,
+        staff: both('E4q G4q C5h | A4q F4q C5h | B4q D5q G4h | C5w', '[C3 E3 G3]w | [C3 F3 A3]w | [B2 D3 G3]w | [C3 E3 G3]w'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>The chords change by the <b>smallest moves</b>. Watch which notes stay and which ones step.</p>`, final: true },
+    ],
+  },
+  27: {
+    title: 'Lesson: accompaniment patterns',
+    cards: [
+      { title: 'Broken chords', text: `<p>A chord played one note at a time is a <b>broken chord</b>. Read the <b>whole chord</b> first (the shape of the group), then let the fingers walk it: low, middle, high, middle.</p>`,
+        staff: both('C5w | B4w', 'C3e E3e G3e E3e C3e E3e G3e E3e | B2e D3e G3e D3e B2e D3e G3e D3e'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'The Alberti bass', text: `<p>Low, <b>high</b>, middle, high: the <b>Alberti bass</b>, used by Mozart and Haydn under countless melodies. Thumb on the top note, which keeps coming back.</p>`,
+        staff: both('E5h D5h | C5w', 'C3e G3e E3e G3e B2e G3e D3e G3e | C3e G3e E3e G3e C3e G3e E3e G3e'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'The waltz bass', text: `<p>In 3/4: a low root on beat 1 (<b>oom</b>), then the rest of the chord on beats 2 and 3 (<b>pah, pah</b>).</p>`,
+        staff: both('E4h. | D4h G4q | C4h.', 'C3q [E3 G3]q [E3 G3]q | G2q [B2 D3]q [B2 D3]q | C3q [E3 G3]q [E3 G3]q', [3, 4]), task: { type: 'rhythm', pitch: true, bpm: 60, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>Each piece uses one pattern: broken chords or the Alberti bass in 4/4, or the waltz bass in 3/4. Find the chord in each group of notes.</p>`, final: true },
+    ],
+  },
 };
 
 /**

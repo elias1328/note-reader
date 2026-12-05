@@ -73,7 +73,8 @@ function map() {
     const steps = ch.tempos.map((t, i) => `<span class="${st.done || i < st.step ? 'passed' : i === st.step ? 'current' : ''}">${t}</span>`).join('<i>→</i>');
     const status = st.done ? '<span class="badge done">Complete</span>' : open && !st.lessonDone ? '<span class="badge">Start with the lesson</span>' : open && !store.canPlay(ch.id) ? '<span class="badge">Next: practice</span>' : open ? `<span class="badge">Tempo ${steps}${st.step === ch.tempos.length - 1 ? ` · gate ${st.topPasses}/3` : ''}</span>` : '<span class="badge locked">Locked: finish the chapter before, or test out</span>';
     const focus = open && !st.done && !CHAPTERS.slice(0, ch.id).some(c => store.unlocked(c.id) && !store.chapter(c.id).done) ? ' data-focus' : '';
-    return `<button class="chapter ${open ? '' : 'locked'}" data-ch="${ch.id}"${focus}><div class="num">${ch.id}</div><div><h3>${ch.name}</h3><p>${ch.goal}</p>${status}</div></button>`;
+    const sg = songsFor(ch.id), song = sg.length ? ` <span class="badge songb">♪ ${st.done ? '' : 'then '}${esc(sg.map(x => x.title).join(', '))}</span>` : '';
+    return `<button class="chapter ${open ? '' : 'locked'}" data-ch="${ch.id}"${focus}><div class="num">${ch.id}</div><div><h3>${ch.name}</h3><p>${ch.goal}</p>${status}${song}</div></button>`;
   }).join('');
   show(`<header><h1>Note Reader</h1>${inputChip()}<span class="grow"></span>${levelChip()}<button class="secondary" id="tut">Tutorial</button><button class="secondary" id="free">Free play</button><button class="secondary" id="songs">Songs</button><button class="secondary" id="nd">Note drill</button><button class="secondary" id="stats">Stats</button><button class="secondary" id="settings">Settings</button></header>
     <main class="map"><p class="intro">Each chapter has three steps: <b>1. Lesson</b> (what is new), <b>2. Practice</b> (the music waits for you) and <b>3. Play</b> (with the beat). The tutorial and free play are always here: use them as often as you like. Real music is under <b>Songs</b>.</p>${cards}${comingNext()}</main>${footer()}`);
@@ -95,6 +96,8 @@ function comingNext() {
 }
 
 // ---------- songs ----------
+/** The songs a chapter earns: real pieces that use what it teaches (the reward for finishing it). */
+const songsFor = id => SONGS.filter(sg => sg.chapter === id);
 const songReady = sg => sg.chapter == null ? true : CHAPTERS[sg.chapter] ? store.unlocked(sg.chapter) : CHAPTERS.every(c => store.chapter(c.id).done);
 function songs() {
   const list = [...SONGS].sort((a, b) => a.chapter - b.chapter);
@@ -323,12 +326,16 @@ function chapter(ch, note = '') {
         <div class="row form"><label>Your tempo <input type="number" id="cbpm" min="30" max="200" value="${S.chapterBpm?.[ch.id] ?? mk('push') + 10}"> BPM</label><button id="custom" class="secondary">Play at your tempo</button></div>
         <p class="small">Your tempo: any speed from 30 to 200. At or above ${mk('stretch')} BPM it counts like Stretch, slower like Comfortable. Stretch or Push at grade A (92%+) raises your tempo step. At the top step, 3 gate passes in a row (95% correct notes, 90% on time) complete the chapter. Comfortable never levels up.</p>`
         : `<p class="small">Unlocks after the ${hasPractice ? 'practice' : 'lesson'}.</p>`}</div>
+      ${songsFor(ch.id).length ? `<div class="${stepCls(false, st.done)} songstep"><h2><span class="n">♪</span> Your song <small>a real piece that uses what this chapter teaches</small></h2>
+        <div class="row">${songsFor(ch.id).map(sg => `<button class="${st.done ? '' : 'secondary'}" data-song="${sg.id}">${esc(sg.title)} <small>${esc(sg.composer)}</small></button>`).join('')}</div>
+        <p class="small">${st.done ? 'You have earned it: practise it, then play it with the beat.' : 'Finish the chapter and it is yours to play (you can try it any time).'}</p></div>` : ''}
       ${st.done ? '' : `<h2>Already know this?</h2><div class="row"><button id="testout" class="secondary">Test out · ${ch.tempos.at(-1)} BPM, can fail</button></div>`}
       ` : `<p class="warn">Locked. Finish chapter ${ch.id - 1} first, or test out:</p><div class="row"><button id="lesson" class="secondary">Read the lesson</button><button id="testout">Test out · ${ch.tempos.at(-1)} BPM</button></div>`}
       ${hist ? `<h2>Recent runs</h2><ul class="hist">${hist}</ul>` : ''}
     </main>${footer()}`, { keys: { Escape: map } });
   root.querySelector('#back').onclick = map;
   for (const m of ['comfortable', 'stretch', 'push', 'testout']) { const b = root.querySelector('#' + m); if (b) b.onclick = () => run(ch, m); }
+  root.querySelectorAll('[data-song]').forEach(b => (b.onclick = () => songPage(SONGS.find(x => x.id === b.dataset.song))));
   const cb = root.querySelector('#custom');
   if (cb) cb.onclick = () => {
     const bpm = Math.max(30, Math.min(200, Math.round(+root.querySelector('#cbpm').value) || 60));
@@ -507,12 +514,15 @@ function results(ch, r) {
   const tend = Math.abs(md) < 20 ? 'right on the beat' : `tending ${Math.abs(md)} ms ${md > 0 ? 'late' : 'early'}`;
   const troubleItems = r.trouble.map(k => { const [clef, name] = k.split(':'); return { clef, midi: fromName(name) }; });
   const conf = r.confusions.map(([k, n]) => { const [w, p] = k.split('>'); return `<li>You played <b>${p}</b> when <b>${w}</b> was written (${n}×)</li>`; }).join('');
+  const reward = r.msgs.some(m => m.startsWith('Chapter complete') || m.startsWith('Test-out passed')) ? songsFor(ch.id) : [];   // finishing a chapter earns its song
   const rec = troubleItems.length ? `Flash drill: your ${troubleItems.length} trouble note${troubleItems.length > 1 ? 's' : ''} (1 min)` : r.failed ? 'Try again: new music' : 'Next run: new music';
   show(`<main class="results ${r.failed ? 'failed' : ''}">
       <div class="grade g${r.failed ? 'F' : s.grade}">${r.failed ? 'Failed' : s.grade}</div>
       <p class="big">${r.failed ? `Out of Nerve at bar ${r.reachedBar} of ${r.bars}. Furthest ever: bar ${r.furthest}.` : `${acc}% · ${Math.round(s.pitchPct)}% correct notes, ${tend}.`}</p>
       <p class="small">${s.hits}/${s.total} notes · on time (±100 ms): ${Math.round(s.onTimePct)}% · best streak ${r.scorer.maxStreak} · score <span id="pts">0</span></p>
       ${r.msgs.map(m => `<div class="note">${esc(m)}</div>`).join('')}
+      ${reward.length ? `<div class="reward"><h2>♪ You have earned a song</h2><p>Everything you need for ${reward.length > 1 ? 'these pieces' : 'this piece'} is in your hands now. Play some real music:</p>
+        <div class="row">${reward.map((sg, i) => `<button data-song="${sg.id}"${i ? ' class="secondary"' : ''}>${esc(sg.title)} <small>${esc(sg.composer)}</small></button>`).join('')}</div></div>` : ''}
       ${celebrate()}
       ${troubleItems.length ? '<h2>Trouble notes</h2><div class="stage mini"><canvas id="cv"></canvas></div>' : ch.rhythmOnly ? '' : '<p>No trouble notes this run.</p>'}
       ${conf ? `<ul class="conf">${conf}</ul>` : ''}
@@ -532,6 +542,7 @@ function results(ch, r) {
   root.querySelector('#rec').onclick = () => (troubleItems.length ? drill(ch, troubleItems, 12, 'Flash drill: trouble notes') : run(ch, r.mode, r.bpm));
   root.querySelector('#retry').onclick = () => run(ch, r.mode, r.bpm);
   root.querySelector('#back').onclick = () => chapter(ch);
+  root.querySelectorAll('[data-song]').forEach(b => (b.onclick = () => songPage(SONGS.find(x => x.id === b.dataset.song))));
 }
 
 function drillResults(ch, r, nav = null) {

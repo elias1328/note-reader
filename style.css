@@ -230,3 +230,8 @@ main.stats { max-width: 1180px; }
 .midisetup select, .midisetup input { background: var(--panel); color: var(--text); border: 1px solid #3A4046; border-radius: 6px; padding: 6px 8px; font: inherit; }
 .midisetup input[type=number] { width: 80px; }
 .row.form label { display: flex; gap: 8px; align-items: center; color: var(--dim); }
+/* the song a chapter earns */
+.badge.songb { color: var(--gold); margin-left: 6px; }
+.reward { background: linear-gradient(135deg, #2b2410, #1d2a36); border: 1px solid var(--gold); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.reward h2 { margin: 0 0 4px; color: var(--gold); }
+.songstep .n { background: var(--gold); color: #1a1a1a; }

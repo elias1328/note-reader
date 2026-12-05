@@ -1,6 +1,7 @@
 // Generates fresh, musical exercises so the player can never memorise them.
 import { playable } from './notation.js';
 import { makeRng } from './rng.js';
+import { harmonize } from './harmony.js';
 
 /**
  * @returns {{seed, bpm, chapter, beatsPerBar, bars, totalBeats, events: Array<{beat, dur, rest, midi, clef, bar}>}}
@@ -38,6 +39,7 @@ export function generate(ch, { seed = Date.now(), bpm = ch.tempos?.[0] ?? 60, we
     events.push(...leftHand(ch, events, pool('bass'), rng, weights, bars, L, open));
     events.sort((a, b) => a.beat - b.beat || (a.clef === 'treble' ? -1 : 1));
   }
+  else if (ch.mode === 'harmony') harmonize(ch, { events, notes, rng, weights, bars, L, open, from }, { melody, setPitch });
   else melody(ch.items.map((it, i) => ({ ...it, i })).sort((a, b) => a.midi - b.midi), notes, rng, weights, ch.maxLeap ?? 1, { end: !open, from, home: homeOf(ch, ch.items[0]?.clef), leapy: ch.intervals });
   // rests are drawn on the staff of the hand that is playing around them (hands together: the right hand's)
   let clef = notes[0]?.clef;
@@ -50,6 +52,7 @@ export function generate(ch, { seed = Date.now(), bpm = ch.tempos?.[0] ?? 60, we
 /** One key of a chapter in several keys: its own items (weights follow the notes), key signature and home. */
 export function inVariant(ch, weights, k) {
   const v = ch.variants[k % ch.variants.length];
+  if (!v.items) return { ch: { ...ch, ...v, variants: null }, weights };   // same notes, another time or pattern
   const at = v.items.map(it => ch.items.findIndex(u => u.midi === it.midi && u.clef === it.clef));
   return { ch: { ...ch, ...v, variants: null }, weights: weights && Object.fromEntries(at.map((i, j) => [j, weights[i] ?? 0])) };
 }
@@ -122,11 +125,13 @@ export function addTies(events, rng, chance, L) {
 /** The note a chapter's music ends on (its home key), per staff; default: the lowest note. */
 const homeOf = (ch, clef) => (typeof ch.home === 'object' ? ch.home?.[clef] : ch.home) ?? null;
 
-function melody(pool, notes, rng, weights, maxLeap, { end = true, from = null, home = null, leapy = false } = {}) {
+// fit(e, item): how well an item suits note e (harmony chapters: chord tones on the beat), as a weight factor
+function melody(pool, notes, rng, weights, maxLeap, { end = true, from = null, home = null, leapy = false, fit = null } = {}) {
   const n = pool.length;
   if (!notes.length) return;
   const idx = [];
   let p = rng.pick([0, 2, 4].filter(x => x < n));
+  if (fit) p = rng.weighted(pool.map((it, x) => fit(notes[0], it) * (x < n / 2 + 1 ? 1 : 0.4)));
   if (from != null) {   // carry on from the previous note: start within one leap of it
     const near = pool.reduce((b, it, i) => (Math.abs(it.midi - from) < Math.abs(pool[b].midi - from) ? i : b), 0);
     const opts = [];
@@ -142,7 +147,7 @@ function melody(pool, notes, rng, weights, maxLeap, { end = true, from = null, h
       // (interval chapters: skips and leaps as often as steps)
       // (and seldom straight from G to G♯ or back: a chromatic slide sounds like a mistake)
       const slide = x => Math.abs(pool[x].midi - pool[p].midi) === 1 && (pool[x].lead ? pool[x].midi > pool[p].midi : pool[p].lead && pool[p].midi > pool[x].midi);
-      const w = opts.map(x => (x === p ? (leapy ? 0.15 : 0.35) : Math.abs(x - p) === 1 ? (leapy ? 0.6 : 1) : leapy ? 1 : 0.45) * (slide(x) ? 0.1 : 1) * itemWeight(weights, pool[x].i));
+      const w = opts.map(x => (x === p ? (leapy ? 0.15 : 0.35) : Math.abs(x - p) === 1 ? (leapy ? 0.6 : 1) : leapy ? 1 : 0.45) * (slide(x) ? 0.1 : 1) * (fit ? fit(notes[k], pool[x]) : 1) * itemWeight(weights, pool[x].i));
       p = opts[rng.weighted(w)];
     }
     idx.push(p);

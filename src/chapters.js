@@ -30,6 +30,9 @@ function twoKeys(...keys) {
   return { variants, items, key: variants[0].key, home: variants[0].home };
 }
 
+// harmony chapters (24-27): the melody in C major over the left hand's chords (F2 to B3)
+const HARMONY_ITEMS = [...['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5', 'D5', 'E5'].map(T), ...['F2', 'G2', 'A2', 'B2', 'C3', 'D3', 'E3', 'F3', 'G3', 'A3', 'B3'].map(B)];
+
 export const CURRICULUM_VERSION = 2;
 
 export const CHAPTERS = [
@@ -181,6 +184,42 @@ export const CHAPTERS = [
     newNotes: ['D#5', 'D#3'],
     maxLeap: 2, cells: [...EASY, ...EIGHTHS.slice(0, 4)], cadences: CADENCE, lhCells: [[4], [2, 2], [2, 2]], lhLeap: 4,
   },
+  {
+    id: 24, name: 'Two notes at once', mode: 'harmony', staff: 'grand', tempos: [50, 60, 70], bars: 8, hand: 'both', key: 0,
+    goal: 'Harmonic intervals: two notes on one stem, played together. A 3rd is line-line or space-space, a 5th skips one more, a 6th is line-space far apart.',
+    items: HARMONY_ITEMS, newNotes: [], home: { treble: fromName('C5'), bass: fromName('C3') },
+    phrases: [['C', 'F', 'G', 'C'], ['C', 'G', 'C', 'G'], ['F', 'C', 'G', 'C'], ['C', 'F', 'C', 'G']], voicing: 'root',
+    lhPatterns: ['dyad'], lhCells: [[4], [2, 2]], rhDyads: 0.45,
+    maxLeap: 2, cells: EASY, cadences: CADENCE,
+  },
+  {
+    id: 25, name: 'Major and minor triads', mode: 'harmony', staff: 'grand', tempos: [50, 60, 70], bars: 8, hand: 'both', key: 0,
+    goal: 'Three notes stacked in 3rds: a snowman, line-line-line or space-space-space. C, F and G are major; Am, Dm and Em are minor. The lowest note names the chord.',
+    items: HARMONY_ITEMS, newNotes: [], home: { treble: fromName('C5'), bass: fromName('C3') },
+    phrases: [['C', 'Am', 'F', 'G'], ['C', 'Em', 'F', 'G'], ['Am', 'Dm', 'G', 'C'], ['C', 'F', 'Dm', 'G'], ['F', 'G', 'Em', 'Am'], ['C', 'Am', 'Dm', 'G']], voicing: 'root',
+    lhPatterns: ['block'], lhCells: [[4], [2, 2]],
+    maxLeap: 2, cells: EASY, cadences: CADENCE,
+  },
+  {
+    id: 26, name: 'Inversions and progressions', mode: 'harmony', staff: 'grand', tempos: [50, 60, 70], bars: 8, hand: 'both', key: 0,
+    goal: 'The same chord in other shapes: the left hand stays in one place and only the nearest notes move. I–IV–V–I: C, F/C, G/B, C.',
+    items: HARMONY_ITEMS, newNotes: [], home: { treble: fromName('C5'), bass: fromName('C3') },
+    phrases: [['C', 'F', 'G', 'C'], ['C', 'Am', 'F G', 'C'], ['C F', 'C G', 'C F', 'G C'], ['C', 'Dm G', 'C', 'F G'], ['Am', 'Dm', 'G', 'C'], ['C', 'F', 'C', 'G']], voicing: 'close',
+    lhPatterns: ['block'], lhCells: [[4], [2, 2], [2], [1, 1]],
+    maxLeap: 2, cells: EASY, cadences: CADENCE,
+  },
+  {
+    id: 27, name: 'Accompaniment patterns', mode: 'harmony', staff: 'grand', tempos: [45, 55, 65], bars: 8, hand: 'both', key: 0,
+    goal: 'Chords played one note at a time under the melody: broken chords and the Alberti bass in 4/4, the waltz bass (oom-pah-pah) in 3/4. Read the chord, not every note.',
+    items: HARMONY_ITEMS, newNotes: [], home: { treble: fromName('C5'), bass: fromName('C3') }, voicing: 'close', maxLeap: 2,
+    variants: [
+      { time: [4, 4], lhPatterns: ['broken', 'alberti'], cells: [[2, 2], [1, 1, 2], [2, 1, 1], [4], [1, 1, 1, 1], [3, 1]], cadences: [[2, 2], [4]],
+        phrases: [['C', 'F', 'G', 'C'], ['C', 'Am', 'F', 'G'], ['C', 'Dm', 'G', 'C'], ['C', 'F', 'C', 'G']] },
+      { time: [3, 4], lhPatterns: ['waltz'], voicing: 'root', cells: [[2, 1], [1, 1, 1], [3], [1, 2]], cadences: [[3], [2, 1]],
+        phrases: [['C', 'G', 'G', 'C'], ['C', 'F', 'G', 'C'], ['C', 'Am', 'Dm', 'G'], ['F', 'C', 'G', 'C']] },
+    ],
+    phrases: [['C', 'F', 'G', 'C']], lhPatterns: ['broken'], cells: EASY, cadences: CADENCE,
+  },
 ];
 
 /** Run tempo for a chosen difficulty at the chapter's current tempo step. */
@@ -227,5 +266,5 @@ export const PLANNED = [
   [32, 5, 'The real page', 'Whole pieces at the marked tempo, with page turns. The final exam: a printed page you have never seen.'],
 ].map(([id, part, name, goal]) => ({ id, part, name, goal })).filter(p => !CHAPTERS[p.id]);   // built chapters leave the list
 /** Chapters 0–8 are part 0. */
-export const partOf = id => (id <= 8 ? 0 : id <= 15 ? 1 : id <= 17 ? 2 : id <= 23 ? 3 : PLANNED.find(p => p.id === id)?.part ?? 0);
+export const partOf = id => (id <= 8 ? 0 : id <= 15 ? 1 : id <= 17 ? 2 : id <= 23 ? 3 : id <= 27 ? 4 : PLANNED.find(p => p.id === id)?.part ?? 5);
 export const chapterName = id => CHAPTERS[id]?.name ?? PLANNED.find(p => p.id === id)?.name ?? `Chapter ${id}`;

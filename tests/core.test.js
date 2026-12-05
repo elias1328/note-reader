@@ -24,9 +24,9 @@ test('generator: 1000 seeds per chapter obey the rules', () => {
     const allowed = new Set((ch.items || []).map(i => `${i.clef}:${i.midi}`));
     for (let seed = 1; seed <= 1000; seed++) {
       const ex = generate(ch, { seed });
-      const hands = ch.mode === 'together' ? 2 : 1;   // hands together: each hand fills every bar
-      const perBar = new Array(ex.bars).fill(0);
-      ex.events.forEach(e => (perBar[e.bar] += e.dur));
+      const hands = ch.mode === 'together' || ch.mode === 'harmony' ? 2 : 1;   // hands together: each hand fills every bar
+      const perBar = new Array(ex.bars).fill(0), struck = new Set();
+      ex.events.forEach(e => { const k = `${e.clef}:${e.beat}`; if (!struck.has(k)) perBar[e.bar] += e.dur; struck.add(k); });   // a chord counts once
       assert.ok(perBar.every(b => Math.abs(b - hands * ex.beatsPerBar) < 1e-9), `bar sums ${perBar}`);
       assert.equal(ex.events[0].rest, false, 'never starts with a rest');
       const notes = ex.events.filter(e => !e.rest);
@@ -374,9 +374,9 @@ import { appendEx, dropBars, bestPace } from '../src/practice.js';
 test('endless practice: open pieces flow on, join and trim cleanly', () => {
   for (const ch of CHAPTERS.filter(c => c.items)) {
     for (let seed = 1; seed <= 200; seed++) {
-      const a = generate(ch, { seed, bars: 4, open: true });
+      const a = generate(ch, { seed, bars: 4, open: true, variant: 0 });   // endless practice keeps one key and one time
       const lastA = a.events.filter(e => !e.rest).at(-1).midi;
-      const b = generate(ch, { seed: seed + 999, bars: 4, open: true, from: lastA });
+      const b = generate(ch, { seed: seed + 999, bars: 4, open: true, from: lastA, variant: 0 });
       assert.ok(b.events.every(e => e.rest || ch.items.some(it => it.midi === e.midi && it.clef === e.clef)), 'only taught notes');
       if (ch.mode === 'melody') {   // carries on from the previous note: within one leap of it
         const pool = ch.items.map(it => it.midi).sort((x, y) => x - y);
@@ -387,7 +387,7 @@ test('endless practice: open pieces flow on, join and trim cleanly', () => {
       assert.equal(ab.bars, 8); assert.equal(ab.totalBeats, a.totalBeats + b.totalBeats);
       for (const clef of ['treble', 'bass', 'rhythm']) {   // each hand's notes follow one another
         const hand = ab.events.filter(e => e.clef === clef);
-        hand.forEach((e, i) => i && assert.ok(e.beat >= hand[i - 1].beat + hand[i - 1].dur - 1e-9));
+        hand.forEach((e, i) => i && Math.abs(e.beat - hand[i - 1].beat) > 1e-9 && assert.ok(e.beat >= hand[i - 1].beat + hand[i - 1].dur - 1e-9));   // (a chord: same beat)
       }
       const d = dropBars(ab, 4);
       assert.equal(d.ex.bars, 4); assert.equal(d.events, a.events.length); assert.equal(d.beats, a.totalBeats);
@@ -634,5 +634,53 @@ test('minor keys: the raised 7th leads up to home and never slides back to the n
       });
     }
     assert.ok(up / lead > 0.8 && down === 0, `chapter ${id}: ${up} of ${lead} go home, ${down} slide down`);
+  }
+});
+
+test('harmony: chord shapes, close voice-leading and progressions', async () => {
+  const { rootVoicing, closeVoicing, CHORD_PCS } = await import('../src/harmony.js');
+  assert.deepEqual(rootVoicing('C'), [48, 52, 55]);   // C3 E3 G3
+  assert.deepEqual(rootVoicing('G'), [43, 47, 50]);   // G2 B2 D3
+  assert.deepEqual(rootVoicing('Am'), [45, 48, 52]);  // A2 C3 E3
+  // I-IV-V-I in close position: C, F/C (C F A), G/B (B D G), C: the hand barely moves
+  const c = closeVoicing('C'), f = closeVoicing('F', c), g = closeVoicing('G', f), c2 = closeVoicing('C', g);
+  assert.deepEqual([c, f, g, c2], [[48, 52, 55], [48, 53, 57], [47, 50, 55], [48, 52, 55]]);
+  for (const id of [24, 25, 26, 27]) {
+    const ch = CHAPTERS[id];
+    let strong = 0, tones = 0, rhDyads = 0, inverted = 0, waltz = 0, alberti = 0, maxMove = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const ex = generate(ch, { seed }), L = ex.beatsPerBar;
+      const rh = ex.events.filter(e => e.clef === 'treble' && !e.rest), lh = ex.events.filter(e => e.clef === 'bass');
+      assert.ok(engrave(ex).groups.length > 0);
+      // the left hand's chord at each beat: its notes sounding then
+      const chordAt = b => lh.filter(e => e.beat <= b + 1e-9 && e.beat + e.dur > b + 1e-9);
+      // every left-hand chord is a chord of C major
+      const byBeat = new Map();
+      lh.forEach(e => byBeat.set(e.beat, [...(byBeat.get(e.beat) ?? []), e.midi]));
+      for (const ms of byBeat.values()) if (ms.length === 3) {
+        const pcs = new Set(ms.map(m => m % 12));
+        assert.ok(Object.values(CHORD_PCS).some(c => c.every(p => pcs.has(p))), `chapter ${id}: ${ms} is a triad`);
+        if (Math.min(...ms) % 12 !== [...Object.entries(CHORD_PCS)].find(([, c]) => c.every(p => pcs.has(p)))[1][0]) inverted++;
+      }
+      if (id === 26) {   // close voice-leading: from chord to chord no voice moves more than a 4th
+        const chords = [...byBeat.values()].filter(ms => ms.length === 3).map(ms => [...ms].sort((a, b) => a - b));
+        chords.forEach((ms, i) => i && ms.forEach((m, j) => (maxMove = Math.max(maxMove, Math.abs(m - chords[i - 1][j])))));
+      }
+      if (L === 3) waltz++;
+      if (lh.some(e => e.dur === 0.5)) alberti++;
+      // the melody: chord tones on the strong beats (the left hand's notes in that bar's chord)
+      for (const r of rh) {
+        const pos = r.beat - r.bar * L;
+        if (rh.some(o => o !== r && Math.abs(o.beat - r.beat) < 1e-9 && o.midi > r.midi)) { rhDyads++; continue; }
+        if (Math.abs(pos) > 1e-9 && !(L === 4 && Math.abs(pos - 2) < 1e-9)) continue;
+        const pcs = new Set(lh.filter(e => e.bar === r.bar && e.beat >= r.beat - (L === 4 ? 2 : 3) + 1e-9 - 1e-9 && e.beat < r.beat + 2 - 1e-9).map(e => e.midi % 12));
+        strong++; if (pcs.has(r.midi % 12) || chordAt(r.beat).some(l => l.midi % 12 === r.midi % 12)) tones++;
+      }
+    }
+    if (id !== 24) assert.ok(tones / strong > 0.85, `chapter ${id}: ${Math.round((100 * tones) / strong)}% chord tones on strong beats`);
+    if (id === 24) assert.ok(rhDyads > 300, `chapter 24: ${rhDyads} right-hand 3rds and 6ths`);
+    if (id === 25) assert.equal(inverted, 0, 'chapter 25: root position only');
+    if (id === 26) { assert.ok(inverted > 200, `chapter 26: ${inverted} inversions`); assert.ok(maxMove <= 5, `chapter 26: a voice moved ${maxMove}`); }
+    if (id === 27) assert.ok(waltz > 50 && alberti > 50, `chapter 27: ${waltz} waltzes, ${alberti} broken or Alberti`);
   }
 });

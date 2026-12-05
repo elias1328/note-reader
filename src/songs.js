@@ -79,6 +79,43 @@ export const SONGS = [
     note: 'Left hand simplified to one long note per bar. G major: every F is F♯ (the key signature says so).',
   },
   {
+    id: 'amazing-grace', title: 'Amazing Grace', composer: 'Traditional (tune "New Britain", 1829)', chapter: 12, key: 'C', time: [3, 4], bpm: 80, pickup: 1,
+    rh: 'G4q | C5h E5e C5e | E5h D5q | C5h A4q | G4h G4q | C5h E5e C5e | E5h D5q | G5h. | ~G5h E5q | G5h E5e C5e | E5h D5q | C5h A4q | G4h G4q | C5h E5e C5e | E5h D5q | C5h.',
+    note: 'Up to G5 above the staff. It starts with a pickup: one beat before the first full bar. The long note is tied over the bar line.',
+  },
+  {
+    id: 'greensleeves', title: 'Greensleeves', composer: 'Traditional (16th century)', chapter: 22, key: 'Am', time: [3, 4], bpm: 90, pickup: 1,
+    rh: 'A4q | C5h D5q | E5q. F5e E5q | D5h B4q | G4q. A4e B4q | C5h A4q | A4q. G#4e A4q | B4h G#4q | E4h A4q | '
+      + 'C5h D5q | E5q. F5e E5q | D5h B4q | G4q. A4e B4q | C5q. B4e A4q | G#4q. F#4e G#4q | A4h.',
+    note: 'A minor: home is A, and the raised 7th (G♯) leads back to it. Near the end F♯ comes in too.',
+  },
+  {
+    id: 'twinkle-triads', title: 'Twinkle, Twinkle (with triads)', composer: 'Traditional', chapter: 25, key: 'C', time: [4, 4], bpm: 70,
+    rh: 'C4q C4q G4q G4q | A4q A4q G4h | F4q F4q E4q E4q | D4q D4q C4h | G4q G4q F4q F4q | E4q E4q D4h | G4q G4q F4q F4q | E4q E4q D4h | '
+      + 'C4q C4q G4q G4q | A4q A4q G4h | F4q F4q E4q E4q | D4q D4q C4h',
+    lh: '[C3 E3 G3]w | [F2 A2 C3]h [C3 E3 G3]h | [F2 A2 C3]h [C3 E3 G3]h | [G2 B2 D3]h [C3 E3 G3]h | [C3 E3 G3]h [F2 A2 C3]h | [C3 E3 G3]h [G2 B2 D3]h | [C3 E3 G3]h [F2 A2 C3]h | [C3 E3 G3]h [G2 B2 D3]h | [C3 E3 G3]w | [F2 A2 C3]h [C3 E3 G3]h | [F2 A2 C3]h [C3 E3 G3]h | [G2 B2 D3]h [C3 E3 G3]h',
+    note: 'Three chords in root position: C, F and G. The melody note is always part of the chord under it.',
+  },
+  {
+    id: 'ode-chords', title: 'Ode to Joy (with chords)', composer: 'Beethoven', chapter: 26, key: 'C', time: [4, 4], bpm: 80,
+    rh: 'E4q E4q F4q G4q | G4q F4q E4q D4q | C4q C4q D4q E4q | E4q. D4e D4h | E4q E4q F4q G4q | G4q F4q E4q D4q | C4q C4q D4q E4q | D4q. C4e C4h',
+    lh: '[C3 E3 G3]w | [B2 D3 G3]w | [C3 E3 G3]w | [B2 D3 G3]w | [C3 E3 G3]w | [B2 D3 G3]w | [C3 E3 G3]w | [B2 D3 G3]h [C3 E3 G3]h',
+    note: 'C and G in close position: from C E G to B D G only two fingers move.',
+  },
+  {
+    id: 'lightly-row-alberti', title: 'Lightly Row (Alberti bass)', composer: 'Traditional', chapter: 27, key: 'C', time: [4, 4], bpm: 70,
+    rh: 'G4q E4q E4h | F4q D4q D4h | C4q D4q E4q F4q | G4q G4q G4h | G4q E4q E4h | F4q D4q D4h | C4q E4q G4q G4q | C4w | '
+      + 'D4q D4q D4q D4q | D4q E4q F4h | E4q E4q E4q E4q | E4q F4q G4h | G4q E4q E4h | F4q D4q D4h | C4q E4q G4q G4q | C4w',
+    lh: 'C3e G3e E3e G3e C3e G3e E3e G3e | B2e G3e D3e G3e B2e G3e D3e G3e | C3e G3e E3e G3e C3e G3e E3e G3e | C3e G3e E3e G3e C3e G3e E3e G3e | C3e G3e E3e G3e C3e G3e E3e G3e | B2e G3e D3e G3e B2e G3e D3e G3e | C3e G3e E3e G3e C3e G3e E3e G3e | C3e G3e E3e G3e C3e G3e E3e G3e | B2e G3e D3e G3e B2e G3e D3e G3e | B2e G3e D3e G3e B2e G3e D3e G3e | C3e G3e E3e G3e C3e G3e E3e G3e | C3e G3e E3e G3e C3e G3e E3e G3e | C3e G3e E3e G3e C3e G3e E3e G3e | B2e G3e D3e G3e B2e G3e D3e G3e | C3e G3e E3e G3e C3e G3e E3e G3e | [C3 E3 G3]w',
+    note: 'The Alberti bass: low, high, middle, high, on the C chord (C G E G) and the G chord (B G D G).',
+  },
+  {
+    id: 'amazing-grace-waltz', title: 'Amazing Grace (waltz bass)', composer: 'Traditional (tune "New Britain", 1829)', chapter: 27, key: 'C', time: [3, 4], bpm: 80, pickup: 1,
+    rh: 'G4q | C5h E5e C5e | E5h D5q | C5h A4q | G4h G4q | C5h E5e C5e | E5h D5q | G5h. | ~G5h E5q | G5h E5e C5e | E5h D5q | C5h A4q | G4h G4q | C5h E5e C5e | E5h D5q | C5h.',
+    lh: 'rq | C3q [E3 G3]q [E3 G3]q | C3q [E3 G3]q [E3 G3]q | F2q [A2 C3]q [A2 C3]q | C3q [E3 G3]q [E3 G3]q | C3q [E3 G3]q [E3 G3]q | G2q [B2 D3]q [B2 D3]q | G2q [B2 D3]q [B2 D3]q | C3q [E3 G3]q [E3 G3]q | C3q [E3 G3]q [E3 G3]q | G2q [B2 D3]q [B2 D3]q | F2q [A2 C3]q [A2 C3]q | C3q [E3 G3]q [E3 G3]q | C3q [E3 G3]q [E3 G3]q | G2q [B2 D3]q [B2 D3]q | [C3 E3 G3]h.',
+    note: 'Oom-pah-pah: the root of the chord on beat 1, the rest of the chord on beats 2 and 3.',
+  },
+  {
     id: 'fur-elise', title: 'Für Elise (opening)', composer: 'Beethoven', chapter: 29, key: 'Am', time: [3, 8], bpm: 50, pickup: 0.5,
     rh: 'E5s D#5s | E5s D#5s E5s B4s D5s C5s | A4e rs C4s E4s A4s | B4e rs E4s G#4s B4s | C5e rs E4s E5s D#5s | '
       + 'E5s D#5s E5s B4s D5s C5s | A4e rs C4s E4s A4s | B4e rs E4s C5s B4s | A4q.',

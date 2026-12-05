@@ -5,7 +5,7 @@ A rhythm game that teaches you to **read sheet music**, not to memorise songs. S
 **This version:**
 - MIDI keyboard input, with the computer keyboard as a fallback
 - A tutorial you can replay any time, and Free play (everything you play is written on the staff with its name)
-- Chapters 0–11, in small steps: Pulse → Middle C → C D E → C to G → up to high C → bass clef C D E → bass C to G → both staves → landmarks → eighth notes → three-four time → dots and ties
+- Chapters 0–15, in small steps: Pulse → Middle C → C D E → C to G → up to high C → bass clef C D E → bass C to G → both staves → landmarks → eighth notes → three-four time → dots and ties → high treble → low bass → the middle ledger lines → intervals as shapes
 - Rhythm lessons with real notation: tap the rhythm with the clicks while the music scrolls, and get told what was early, late or missing
 - Each chapter: **1. Lesson** (explains what is new, then you try it) → **2. Practice** (the music waits for every note) → **3. Play** (with the beat)
 - An on-screen keyboard that always shows what you play; the starting key and brand-new notes glow gold and fade as you learn them (can be turned off in Settings)

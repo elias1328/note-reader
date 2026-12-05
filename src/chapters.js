@@ -81,6 +81,31 @@ export const CHAPTERS = [
     cells: [[1.5, 0.5, 1, 1], [1, 1, 1.5, 0.5], [1.5, 0.5, 2], [3, 1], [2, 1.5, 0.5], [1, 1, 1, 1], [2, 1, 1], [1, 0.5, 0.5, 2], [1, 1, 2]],
     cadences: [[2, 2], [4], [1.5, 0.5, 2], [3, 1]],
   },
+  {
+    id: 12, name: 'High treble', mode: 'melody', staff: 'treble', tempos: [60, 70, 80], bars: 8, hand: 'right',
+    goal: 'Above the staff: D, E and F on top, then G5 (a landmark: the space above the top line) and A5 on a ledger line.',
+    items: ['C5', 'D5', 'E5', 'F5', 'G5', 'A5'].map(T), newNotes: ['D5', 'E5', 'F5', 'G5', 'A5'], landmarks: ['C5', 'G5'], home: fromName('C5'),
+    maxLeap: 2, cells: [...EASY, ...EIGHTHS.slice(0, 4)], cadences: CADENCE,
+  },
+  {
+    id: 13, name: 'Low bass', mode: 'melody', staff: 'bass', tempos: [60, 70, 80], bars: 8, hand: 'left',
+    goal: 'Below low C: B, A, G and F2. G2 is the bottom line, and F2 (a landmark) hangs just under the staff: the F an octave below the F line.',
+    items: ['F2', 'G2', 'A2', 'B2', 'C3', 'D3', 'E3', 'F3', 'G3'].map(B), newNotes: ['F2', 'G2', 'A2', 'B2'], landmarks: ['F2', 'C3', 'F3'], home: fromName('C3'),
+    maxLeap: 2, cells: [...EASY, ...EIGHTHS.slice(0, 4)], cadences: CADENCE,
+  },
+  {
+    id: 14, name: 'The middle ledger lines', mode: 'alternate', staff: 'grand', tempos: [60, 70, 80], bars: 8, hand: 'both',
+    goal: 'The notes around middle C, written on either staff: A3 and B3 under the treble staff, D4 and E4 above the bass staff. The same keys, two ways.',
+    items: [...['A3', 'B3', 'C4', 'D4', 'E4', 'F4', 'G4'].map(T), ...['G3', 'A3', 'B3', 'C4', 'D4', 'E4'].map(B)],
+    newNotes: ['A3', 'B3', 'D4', 'E4'], landmarks: ['C4'], home: { treble: fromName('C4'), bass: fromName('C4') },
+    maxLeap: 2, cells: [...EASY, ...EIGHTHS.slice(0, 4)], cadences: CADENCE,
+  },
+  {
+    id: 15, name: 'Intervals as shapes', mode: 'alternate', staff: 'grand', tempos: [50, 60, 70], bars: 8, hand: 'both',
+    goal: 'Read the gap, not the name: 2nds, 3rds, 4ths and 5ths. A 3rd is line to line, a 5th is line to line to line.',
+    items: [...OCTAVE.map(T), ...['C3', 'D3', 'E3', 'F3', 'G3', 'A3', 'B3', 'C4'].map(B)], newNotes: [], intervals: true,
+    maxLeap: 4, cells: EASY, cadences: CADENCE,
+  },
 ];
 
 /** Run tempo for a chosen difficulty at the chapter's current tempo step. */

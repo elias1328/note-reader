@@ -31,7 +31,8 @@ test('generator: 1000 seeds per chapter obey the rules', () => {
       const notes = ex.events.filter(e => !e.rest);
       if (ch.mode === 'rhythm') continue;
       notes.forEach(e => assert.ok(allowed.has(`${e.clef}:${e.midi}`), `ch ${ch.id}: note ${e.clef}:${e.midi} not allowed`));
-      const low = Math.min(...ch.items.filter(i => i.clef === notes.at(-1).clef).map(i => i.midi));
+      const home = typeof ch.home === 'object' ? ch.home?.[notes.at(-1).clef] : ch.home;
+      const low = home ?? Math.min(...ch.items.filter(i => i.clef === notes.at(-1).clef).map(i => i.midi));
       if (ch.mode === 'landmarks') assert.equal(notes.at(-1).midi, 60, 'landmarks end on middle C');
       else assert.equal(notes.at(-1).midi, low, `ch ${ch.id} ends on the C of the hand position`);
       if (ch.mode === 'alternate') assert.equal(notes.at(-1).clef, 'treble', 'ends in the right hand');
@@ -50,7 +51,9 @@ test('generator: 1000 seeds per chapter obey the rules', () => {
 test('curriculum: every new note belongs to its chapter, one small step at a time', () => {
   for (const ch of CHAPTERS.filter(c => c.items)) {
     for (const n of ch.newNotes) assert.ok(ch.items.some(i => noteName(i.midi) === n), `${ch.name}: ${n}`);
-    assert.ok(ch.newNotes.length <= 3, `${ch.name} introduces at most 3 new notes`);
+    // at most 3 new notes, or 5 when the chapter teaches them from landmarks (each new note within 2 steps of one)
+    if (ch.landmarks) for (const n of ch.newNotes) assert.ok(ch.landmarks.some(l => Math.abs(dia(fromName(l)) - dia(fromName(n))) <= 2), `${ch.name}: ${n} is near a landmark`);
+    assert.ok(ch.newNotes.length <= (ch.landmarks ? 5 : 3), `${ch.name} introduces too many new notes`);
   }
 });
 

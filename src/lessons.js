@@ -255,6 +255,79 @@ export const LESSONS = {
       { title: 'Ready', text: `<p>In this chapter: dotted quarters and eighths, dotted halves, and ties. For a tie, the second note is <b>not</b> played.</p>`, final: true },
     ],
   },
+  12: {
+    title: 'Lesson: high treble',
+    cards: [
+      { title: 'Above the staff', text: `<p>The top line of the treble staff is <b>F5</b>. Above it the notes keep going, line, space, line:</p>
+          <p><b>G5</b> sits in the space <b>just above</b> the top line: a new <b>landmark</b>. <b>A5</b> gets its own <b>ledger line</b> above the staff, like middle C does below.</p>`,
+        staff: { kind: 'treble', notes: [tr('F5', { label: 'F: top line' }), tr('G5', { label: 'G: above' }), tr('A5', { label: 'A: ledger' })] } },
+      { title: 'A new hand position', text: `<p>Move your right hand up an octave: <b>thumb (1) on high C</b>, the third space. Then C D E F G = fingers 1 2 3 4 5, just like the C position, one octave higher.</p>
+          <p>D is the 4th line, E the top space.</p>`,
+        staff: { kind: 'treble', notes: [] }, hint: true,
+        task: { type: 'play', seq: [tr('C5', { label: '1' }), tr('D5', { label: '2' }), tr('E5', { label: '3' }), tr('F5', { label: '4' }), tr('G5', { label: '5' })], say: 'C D E F G, fingers 1 to 5.' } },
+      { title: 'Up to A', text: `<p>A5 is one step above G5: stretch finger 5 up, or move the hand. It's on the ledger line.</p>`,
+        staff: { kind: 'treble', notes: [] }, hint: true,
+        task: { type: 'play', seq: [tr('G5', { label: 'G' }), tr('A5', { label: 'A' }), tr('G5'), tr('A5'), tr('F5', { label: 'F' })], say: 'G, A, G, A, F.' } },
+      { title: 'Read from the landmarks', text: `<p>No gold keys. Find each note from its nearest landmark: <b>high C</b> (third space) or <b>G5</b> (just above the staff).</p>`,
+        staff: { kind: 'treble', notes: [] },
+        task: { type: 'play', seq: ['C5', 'E5', 'G5', 'A5', 'F5', 'D5', 'C5'].map(x => tr(x)), say: 'Read and play.' } },
+    ],
+  },
+  13: {
+    title: 'Lesson: low bass',
+    cards: [
+      { title: 'Below low C', text: `<p>Low C is the second space of the bass staff. Below it, step by step: <b>B2</b> on the second line, <b>A2</b> in the first space, <b>G2</b> on the <b>bottom line</b>, and <b>F2</b> hanging <b>just under</b> the staff.</p>
+          <p>F2 is a <b>landmark</b>: the F an octave below the F line between the clef's dots.</p>`,
+        staff: { kind: 'bass', notes: [bs('C3', { label: 'C' }), bs('B2', { label: 'B' }), bs('A2', { label: 'A' }), bs('G2', { label: 'G' }), bs('F2', { label: 'F2' })] } },
+      { title: 'Walk down', text: `<p>Left hand: <b>thumb (1) on C3</b>, then B A G F = fingers 2 3 4 5.</p>`,
+        staff: { kind: 'bass', notes: [] }, hint: true,
+        task: { type: 'play', seq: [bs('C3', { label: '1' }), bs('B2', { label: '2' }), bs('A2', { label: '3' }), bs('G2', { label: '4' }), bs('F2', { label: '5' })], say: 'C, B, A, G, F.' } },
+      { title: 'Two Fs', text: `<p>The F line (F3, between the dots) and F2 under the staff are an <b>octave</b> apart: eight white keys, the same letter.</p>`,
+        staff: { kind: 'bass', notes: [] }, hint: true,
+        task: { type: 'play', seq: [bs('F3', { label: 'F line' }), bs('F2', { label: 'F2' }), bs('F3'), bs('F2')], say: 'High F, low F, and again.' } },
+      { title: 'Read them', text: `<p>No gold keys. Landmarks: <b>F2</b> under the staff, <b>C3</b> second space, <b>F3</b> between the dots.</p>`,
+        staff: { kind: 'bass', notes: [] },
+        task: { type: 'play', seq: ['C3', 'A2', 'F2', 'G2', 'B2', 'D3', 'C3'].map(x => bs(x)), say: 'Read and play.' } },
+    ],
+  },
+  14: {
+    title: 'Lesson: the middle ledger lines',
+    cards: [
+      { title: 'One key, two places', text: `<p>Notes near middle C can be written on <b>either staff</b>. Which staff tells you which <b>hand</b> plays it, not which key.</p>
+          <p>Under the treble staff: middle C on its ledger line, <b>B3</b> just under it, <b>A3</b> on a second ledger line. Above the bass staff: middle C on its ledger line, <b>D4</b> just above it, <b>E4</b> on a second ledger line.</p>`,
+        staff: { kind: 'grand', notes: [tr('A3', { label: 'A3' }), tr('B3', { label: 'B3' }), tr('C4', { label: 'C4' }), bs('C4', { label: 'C4' }), bs('D4', { label: 'D4' }), bs('E4', { label: 'E4' })] } },
+      { title: 'Right hand, going down', text: `<p>Right thumb on middle C, then cross finger 2 over to B3 and 3 to A3 (or move the hand).</p>`,
+        staff: { kind: 'grand', notes: [] }, hint: true,
+        task: { type: 'play', seq: [tr('C4', { label: 'C' }), tr('B3', { label: 'B' }), tr('A3', { label: 'A' }), tr('B3'), tr('C4')], say: 'C, B, A, B, C in the right hand.' } },
+      { title: 'Left hand, going up', text: `<p>Left thumb on middle C, then D4 and E4 above it: the left hand reaching into the right hand's area.</p>`,
+        staff: { kind: 'grand', notes: [] }, hint: true,
+        task: { type: 'play', seq: [bs('C4', { label: 'C' }), bs('D4', { label: 'D' }), bs('E4', { label: 'E' }), bs('D4'), bs('C4')], say: 'C, D, E, D, C in the left hand.' } },
+      { title: 'Same key, two ways', text: `<p>Each pair below is the <b>same key</b>, written on the other staff. Read the ledger lines: count them from the staff.</p>`,
+        staff: { kind: 'grand', notes: [] },
+        task: { type: 'play', seq: [tr('D4'), bs('D4'), tr('B3'), bs('B3'), tr('E4'), bs('E4'), tr('A3'), bs('A3')], say: 'Read and play: each pair is one key.' } },
+    ],
+  },
+  15: {
+    title: 'Lesson: intervals as shapes',
+    cards: [
+      { title: 'Read the gap', text: `<p>Fast readers don't name every note. They read the <b>first</b> note, then the <b>gap</b> to the next one, and move their hand by that much. The gap is called an <b>interval</b>.</p>
+          <p>Count letters, including both ends: C to D is a <b>2nd</b>, C to E a <b>3rd</b>, C to F a <b>4th</b>, C to G a <b>5th</b>.</p>`,
+        staff: { kind: 'treble', notes: [tr('C4', { label: 'C' }), tr('D4', { label: '2nd' }), tr('E4', { label: '3rd' }), tr('F4', { label: '4th' }), tr('G4', { label: '5th' })] } },
+      { title: '2nds and 3rds', text: `<p><b>2nd</b>: line to the <b>next space</b> (they touch): the next key, the next finger.</p>
+          <p><b>3rd</b>: line to the <b>next line</b>, or space to the next space: skip one key and one finger.</p>`,
+        staff: { kind: 'treble', notes: [] }, hintAll: true,
+        task: { type: 'play', seq: [tr('E4', { label: 'start' }), tr('F4', { label: '2nd up' }), tr('A4', { label: '3rd up' }), tr('G4', { label: '2nd down' }), tr('E4', { label: '3rd down' })], say: 'Move by the gap: 2nd, 3rd, 2nd, 3rd.' } },
+      { title: '4ths and 5ths', text: `<p><b>4th</b>: line to space (or space to line) with <b>one line in between</b>. <b>5th</b>: line to line with <b>one line in between</b> (or space to space with one space between): thumb to little finger in a five-finger position.</p>`,
+        staff: { kind: 'treble', notes: [] }, hintAll: true,
+        task: { type: 'play', seq: [tr('C4', { label: 'start' }), tr('G4', { label: '5th up' }), tr('D4', { label: '4th down' }), tr('A4', { label: '5th up' }), tr('E4', { label: '4th down' })], say: '5th, 4th, 5th, 4th.' } },
+      { title: 'Same shapes in the bass', text: `<p>The shapes don't depend on the clef: a 3rd is line to line on any staff.</p>`,
+        staff: { kind: 'bass', notes: [] }, hintAll: true,
+        task: { type: 'play', seq: [bs('C3', { label: 'start' }), bs('E3', { label: '3rd' }), bs('G3', { label: '3rd' }), bs('C3', { label: '5th down' }), bs('F3', { label: '4th up' })], say: 'Read the gaps.' } },
+      { title: 'Read by shape', text: `<p>No gold keys. Read only the first note by name, then every other note by its gap from the one before.</p>`,
+        staff: { kind: 'grand', notes: [] },
+        task: { type: 'play', seq: [tr('C4'), tr('G4'), tr('E4'), tr('A4'), tr('D4'), bs('G3'), bs('C3'), bs('F3'), bs('A3')], say: 'Read and play.' } },
+    ],
+  },
 };
 
 /**

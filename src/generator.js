@@ -29,7 +29,7 @@ export function generate(ch, { seed = Date.now(), bpm = ch.tempos?.[0] ?? 60, we
   if (ch.mode === 'rhythm') notes.forEach(e => { e.clef = 'rhythm'; });
   else if (ch.mode === 'landmarks') pickLandmarks(ch, notes, rng, weights, !open);
   else if (ch.mode === 'alternate') alternate(ch, notes, rng, weights, bars, open);
-  else melody(ch.items.map((it, i) => ({ ...it, i })).sort((a, b) => a.midi - b.midi), notes, rng, weights, ch.maxLeap ?? 1, { end: !open, from });
+  else melody(ch.items.map((it, i) => ({ ...it, i })).sort((a, b) => a.midi - b.midi), notes, rng, weights, ch.maxLeap ?? 1, { end: !open, from, home: homeOf(ch, ch.items[0]?.clef), leapy: ch.intervals });
   // rests are drawn on the staff of the hand that is playing around them
   let clef = notes[0]?.clef;
   events.forEach(e => { if (e.rest) e.clef = clef; else clef = e.clef; });
@@ -60,7 +60,10 @@ export function addTies(events, rng, chance, L) {
  * Stepwise melody over `pool` (sorted low to high), moving at most `maxLeap` items at a time,
  * ending on pool[0] (the C of the hand position).
  */
-function melody(pool, notes, rng, weights, maxLeap, { end = true, from = null } = {}) {
+/** The note a chapter's music ends on (its home key), per staff; default: the lowest note. */
+const homeOf = (ch, clef) => (typeof ch.home === 'object' ? ch.home?.[clef] : ch.home) ?? null;
+
+function melody(pool, notes, rng, weights, maxLeap, { end = true, from = null, home = null, leapy = false } = {}) {
   const n = pool.length;
   if (!notes.length) return;
   const idx = [];
@@ -76,13 +79,15 @@ function melody(pool, notes, rng, weights, maxLeap, { end = true, from = null } 
       const opts = [];
       for (let d = -maxLeap; d <= maxLeap; d++) if (p + d >= 0 && p + d < n) opts.push(p + d);
       // repeats are possible but less likely; steps are preferred over skips; weak notes come up more
-      const w = opts.map(x => (x === p ? 0.35 : Math.abs(x - p) === 1 ? 1 : 0.45) * itemWeight(weights, pool[x].i));
+      // (interval chapters: skips and leaps as often as steps)
+      const w = opts.map(x => (x === p ? (leapy ? 0.15 : 0.35) : Math.abs(x - p) === 1 ? (leapy ? 0.6 : 1) : leapy ? 1 : 0.45) * itemWeight(weights, pool[x].i));
       p = opts[rng.weighted(w)];
     }
     idx.push(p);
   }
   if (!end) { notes.forEach((e, k) => { e.midi = pool[idx[k]].midi; e.clef = pool[idx[k]].clef; }); return; }
-  idx[idx.length - 1] = 0;
+  const h = home != null ? pool.findIndex(it => it.midi === home) : -1;
+  idx[idx.length - 1] = h >= 0 ? h : 0;
   const lim = Math.max(1, maxLeap);
   for (let k = idx.length - 2; k >= 0; k--) {
     const d = idx[k] - idx[k + 1];
@@ -100,7 +105,7 @@ function alternate(ch, notes, rng, weights, bars, open = false) {
   for (let s = 0; s < segs; s++) {
     const clef = (segs - 1 - s) % 2 === 0 ? 'treble' : 'bass';
     const seg = notes.filter(e => Math.floor(e.bar / 2) === s);
-    melody(pools[clef], seg, rng, weights, ch.maxLeap ?? 1, { end: !open });
+    melody(pools[clef], seg, rng, weights, ch.maxLeap ?? 1, { end: !open, home: homeOf(ch, clef), leapy: ch.intervals });
   }
 }
 

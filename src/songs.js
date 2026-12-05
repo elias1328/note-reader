@@ -11,7 +11,7 @@
 //   Markings (chapter 31):  !p !mf !f (dynamics, on the next note)   C4q* (staccato)   ( ... ) (a slur over the notes between)
 //   |: and :| (repeat signs, in place of a bar line)   [1 [2 (1st and 2nd ending, on the next bar)   Fine   DC (D.C. al Fine)
 import { parseNote, KEYS } from './music.js';
-import { barStarts } from './notation.js';
+import { barStarts, engrave } from './notation.js';
 
 const LEN = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25 };
 const EPS = 1e-6;
@@ -206,6 +206,19 @@ export const SONGS = [
     lh: 'A2h E3h | A2h E3h | A2h C#3h | A2h E3h | A2h E3h | D3h A2h | E3w | A2w',
     note: 'Three sharps, F♯ C♯ G♯: A major. The G♯ just below home pulls up to A.',
   },
+  {
+    id: 'bach-prelude-c', title: 'Prelude in C (bars 1–15)', composer: 'J. S. Bach, BWV 846 (simplified: the left hand plays its two notes together)', chapter: 28, key: 'C', time: [4, 4], bpm: 60,
+    rh: 're G4s C5s E5s G4s C5s E5s re G4s C5s E5s G4s C5s E5s | re A4s D5s F5s A4s D5s F5s re A4s D5s F5s A4s D5s F5s | re G4s D5s F5s G4s D5s F5s re G4s D5s F5s G4s D5s F5s | re G4s C5s E5s G4s C5s E5s re G4s C5s E5s G4s C5s E5s | re A4s E5s A5s A4s E5s A5s re A4s E5s A5s A4s E5s A5s | re F#4s A4s D5s F#4s A4s D5s re F#4s A4s D5s F#4s A4s D5s | re G4s D5s G5s G4s D5s G5s re G4s D5s G5s G4s D5s G5s | re E4s G4s C5s E4s G4s C5s re E4s G4s C5s E4s G4s C5s | re E4s G4s C5s E4s G4s C5s re E4s G4s C5s E4s G4s C5s | re D4s F#4s C5s D4s F#4s C5s re D4s F#4s C5s D4s F#4s C5s | re D4s G4s B4s D4s G4s B4s re D4s G4s B4s D4s G4s B4s | re E4s G4s C#5s E4s G4s C#5s re E4s G4s C#5s E4s G4s C#5s | re D4s A4s D5s D4s A4s D5s re D4s A4s D5s D4s A4s D5s | re D4s F4s B4s D4s F4s B4s re D4s F4s B4s D4s F4s B4s | re C4s G4s C5s C4s G4s C5s re C4s G4s C5s C4s G4s C5s | [E4 G4 C5]w',
+    lh: '[C4 E4]h [C4 E4]h | [C4 D4]h [C4 D4]h | [B3 D4]h [B3 D4]h | [C4 E4]h [C4 E4]h | [C4 E4]h [C4 E4]h | [C4 D4]h [C4 D4]h | [B3 D4]h [B3 D4]h | [B3 C4]h [B3 C4]h | [A3 C4]h [A3 C4]h | [D3 A3]h [D3 A3]h | [G3 B3]h [G3 B3]h | [G3 Bb3]h [G3 Bb3]h | [F3 A3]h [F3 A3]h | [F3 Ab3]h [F3 Ab3]h | [E3 G3]h [E3 G3]h | [C3 G3]w',
+    note: 'One broken chord per half bar, sixteenths all the way. Read each bar as one chord shape: the hand stays, only the shape changes.',
+  },
+  {
+    id: 'pachelbel-canon', title: 'Canon in D (opening)', composer: 'J. Pachelbel (bass an octave higher)', chapter: 21, key: 'D', time: [4, 4], bpm: 70,
+    rh: 'R | R | F#5q E5q D5q C#5q | B4q A4q B4q C#5q | D5q C#5q B4q A4q | G4q F#4q G4q E4q | '
+      + 'D4e F#4e A4e G4e F#4e D4e F#4e E4e | D4e B3e D4e A4e G4e B4e A4e G4e | F#4e D4e E4e C#5e D5e F#5e A5e A4e | B4e G4e A4e F#4e D4e D5e D5q',
+    lh: 'D4q A3q B3q F#3q | G3q D3q G3q A3q | D4q A3q B3q F#3q | G3q D3q G3q A3q | D4q A3q B3q F#3q | G3q D3q G3q A3q | D4q A3q B3q F#3q | G3q D3q G3q A3q | D4q A3q B3q F#3q | G3q D3q G3q A3q',
+    note: 'The same eight bass notes over and over, while the melody above gets busier: first quarters, then eighths. Keep the bass steady.',
+  },
 ];
 
 /** Parse one hand into events [{beat, dur, rest, midi, spell, alter, clef, tie}], checking bar lines. */
@@ -298,4 +311,27 @@ export function songChapter(song, ex) {
   const seen = new Map();
   for (const e of ex.events) if (!e.rest) seen.set(`${e.clef}:${e.midi}`, { midi: e.midi, clef: e.clef });
   return { song: true, songId: song.id, id: 'song:' + song.id, name: song.title, staff: ex.staff, items: [...seen.values()], tempos: [ex.bpm] };
+}
+
+/** How hard a piece is, 1 (beginner) to 5 (very hard), from the music itself: so imported MIDI files get one too. */
+export const LEVELS = ['Beginner', 'Easy', 'Medium', 'Hard', 'Very hard'];
+export function difficulty(ex) {
+  const ev = ex.events.filter(e => !e.rest && !e.tie);
+  if (!ev.length) return { level: 1, label: LEVELS[0], score: 0 };
+  const secs = (ex.totalBeats * 60) / (ex.bpm || 80);
+  const nps = ev.length / secs;                                                          // notes per second at full tempo
+  const both = ev.some(e => e.clef === 'bass') && ev.some(e => e.clef === 'treble');      // two hands to read
+  const chord = ev.length / new Set(ev.map(e => `${e.clef}:${e.beat}`)).size;             // notes per hand per onset
+  const en = engrave(ex), acc = en.notes.filter(n => n?.acc).length / ev.length;          // written ♯ ♭ ♮
+  let leap = 0, n = 0;
+  for (const clef of ['treble', 'bass']) {
+    const line = ev.filter(e => e.clef === clef);
+    for (let i = 1; i < line.length; i++) { leap += Math.abs(line[i].midi - line[i - 1].midi); n++; }
+  }
+  leap = n ? leap / n : 0;
+  const short = Math.min(...ev.map(e => e.dur));
+  const score = nps + (both ? 0.6 : 0) + (chord - 1) * 0.6 + acc * 3 + Math.min(leap, 5) * 0.15
+    + (short <= 0.25 + EPS ? 0.4 : short < 1 - EPS ? 0.15 : 0) + Math.abs(ex.key || 0) * 0.1;
+  const level = score < 1.8 ? 1 : score < 2.8 ? 2 : score < 3.8 ? 3 : score < 5 ? 4 : 5;
+  return { level, label: LEVELS[level - 1], score };
 }

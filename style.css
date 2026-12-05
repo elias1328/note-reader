@@ -259,3 +259,9 @@ main.stats { max-width: 1180px; }
 /* the stuck helper on the results screen */
 .stuck { background: #2a2418; border-left: 4px solid var(--gold); padding: 6px 16px 12px; border-radius: 8px; margin: 16px 0; text-align: left; }
 .stuck h2 { margin: 10px 0 6px; color: var(--gold); }
+
+/* song difficulty */
+.lvl { font-size: 14px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; margin-left: 6px; vertical-align: middle; }
+.lvl.l1 { color: #8FBF9F; } .lvl.l2 { color: #7FB3D9; } .lvl.l3 { color: var(--gold); } .lvl.l4 { color: #E69F00; } .lvl.l5 { color: #F07A5A; }
+h2.lvlhead { margin: 26px 0 4px; } h2.lvlhead .lvl { font-size: 18px; margin: 0 8px 0 0; }
+.sortrow { align-items: center; gap: 8px; margin: 6px 0 4px; } .sortrow button { padding: 6px 14px; font-size: 15px; }

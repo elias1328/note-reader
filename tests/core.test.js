@@ -746,3 +746,13 @@ test('progress: 88% steps up; runs with no progress are counted as stuck', () =>
   st.applyRun(0, { mode: 'stretch', summary: b, gatePass: false });
   assert.equal(st.chapter(0).stuck, 0);
 });
+
+import { difficulty } from '../src/songs.js';
+test('song difficulty: every song gets a level, and the easy ones rate below the hard ones', () => {
+  const d = id => difficulty(parseSong(SONGS.find(s => s.id === id)));
+  for (const s of SONGS) { const x = difficulty(parseSong(s)); assert.ok(x.level >= 1 && x.level <= 5 && x.label, s.id); }
+  assert.equal(d('hot-cross-buns').level, 1);
+  assert.ok(d('mary').score < d('minuet-g').score);
+  assert.ok(d('minuet-g').score < d('fur-elise').score);
+  assert.ok(d('bach-prelude-c').level >= 4 && d('pachelbel-canon').level >= 4);
+});

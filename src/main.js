@@ -1,6 +1,6 @@
 // App shell: screens, navigation and keyboard/MIDI menu control.
 import { CHAPTERS, tempoFor, PRACTICE_PASS, STEP_UP, GATE_PASSES, PLANNED, PARTS, PART_ABOUT, partOf, chapterName } from './chapters.js';
-import { SONGS, parseSong, songChapter } from './songs.js';
+import { SONGS, parseSong, songChapter, difficulty, LEVELS } from './songs.js';
 import { Store } from './stats.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
@@ -112,27 +112,37 @@ function comingNext() {
 // ---------- songs ----------
 /** The songs a chapter earns: real pieces that use what it teaches (the reward for finishing it). */
 const songsFor = id => SONGS.filter(sg => sg.chapter === id);
+/** Difficulty as dots and a word: ●●●○○ Medium. */
+const levelBadge = d => `<span class="lvl l${d.level}" title="Difficulty: ${d.label} (from speed, both hands, chords, leaps and accidentals)">${'●'.repeat(d.level)}${'○'.repeat(5 - d.level)} ${d.label}</span>`;
 /** A song as played: with repeat signs or D.C., the bars in play order, on a page. */
 const playedSong = (sg, o) => { const ex = parseSong(sg, o); return ex.barMarks?.some(m => m && (m.repEnd || m.dc)) ? unroll(ex) : ex; };
 const songReady = sg => sg.chapter == null ? true : CHAPTERS[sg.chapter] ? store.unlocked(sg.chapter) : CHAPTERS.every(c => store.chapter(c.id).done);
 function songs() {
-  const list = [...SONGS].sort((a, b) => a.chapter - b.chapter);
-  const cards = list.map(sg => {
-    const r = store.songStats(sg.id), ex = parseSong(sg);
+  const byLevel = S.songSort === 'level';
+  const list = SONGS.map(sg => { const ex = parseSong(sg); return { sg, ex, d: difficulty(ex) }; })
+    .sort((a, b) => (byLevel ? a.d.score - b.d.score : a.sg.chapter - b.sg.chapter || a.d.score - b.d.score));
+  let lastLevel = 0;
+  const cards = list.map(({ sg, ex, d }) => {
+    const r = store.songStats(sg.id);
+    const head = byLevel && d.level !== lastLevel ? `<h2 class="lvlhead">${levelBadge(d)} ${list.filter(x => x.d.level === d.level).length} songs</h2>` : '';
+    lastLevel = d.level;
     const ready = songReady(sg), built = !!CHAPTERS[sg.chapter];
     const need = `${ready ? '✓' : 'Needs'} chapter ${sg.chapter}: ${esc(chapterName(sg.chapter))}${built ? '' : ' (coming)'}`;
     const meta = `${ex.time.join('/')} · ${ex.key ? keyName(sg.key) : sg.key === 'Am' ? 'A minor' : 'C major'} · ${ex.bars} bars · ${sg.bpm} BPM${sg.lh ? ' · both hands' : ''}`;
-    return `<button class="chapter song ${ready ? '' : 'later'}" data-song="${sg.id}"><div class="num">♪</div><div><h3>${esc(sg.title)}</h3><p>${esc(sg.composer)} · ${meta}</p>
+    return `${head}<button class="chapter song ${ready ? '' : 'later'}" data-song="${sg.id}"><div class="num">♪</div><div><h3>${esc(sg.title)} ${levelBadge(d)}</h3><p>${esc(sg.composer)} · ${meta}</p>
       <span class="badge ${ready ? 'done' : 'locked'}">${need}</span>${r.plays ? ` <span class="badge">best ${Math.round(r.best ?? 0)}%${r.bestBpm ? ` · passed at ${r.bestBpm} BPM` : ''} · ${r.plays} play${r.plays > 1 ? 's' : ''}</span>` : r.practiced ? ' <span class="badge">practised</span>' : ''}</div></button>`;
   }).join('');
   show(`<header><button class="secondary" id="back">← Chapters</button><h1>Songs</h1><span class="grow"></span>${inputChip()}</header>
     <main class="map"><p class="intro">Real music, all of it public domain. Each song says which chapter teaches what it needs; you can try any of them, but the ones marked ✓ will feel right. <b>Practice</b> waits for every note; <b>Play</b> goes with the beat, slow, medium or full tempo. Songs never move your chapters on: they are for using what you learned.</p>
+    <div class="row sortrow"><span class="small">Sort:</span><button id="sort-ch" class="${byLevel ? 'secondary' : ''}">By chapter</button><button id="sort-lv" class="${byLevel ? '' : 'secondary'}">By difficulty</button></div>
     ${cards}
     <h2 class="mine">Your MIDI files <small>kept in this browser only, never uploaded</small></h2>
     <div id="midilist"><p class="small">Loading…</p></div>
     <div class="row"><button id="import" class="secondary">Import a MIDI file (.mid)</button><input type="file" id="midifile" accept=".mid,.midi,audio/midi,audio/x-midi" hidden></div>
     <details class="guide"><summary>How to read what songs use</summary>${NOTATION_GUIDE}</details></main>${footer()}`, { keys: { Escape: map } });
   root.querySelector('#back').onclick = map;
+  root.querySelector('#sort-ch').onclick = () => { S.songSort = 'chapter'; store.save(); songs(); };
+  root.querySelector('#sort-lv').onclick = () => { S.songSort = 'level'; store.save(); songs(); };
   root.querySelectorAll('[data-song]').forEach(b => (b.onclick = () => songPage(SONGS.find(x => x.id === b.dataset.song))));
   const file = root.querySelector('#midifile');
   root.querySelector('#import').onclick = () => file.click();
@@ -153,7 +163,8 @@ function songs() {
     recs.sort((a, b) => (a.added < b.added ? 1 : -1));
     box.innerHTML = recs.length ? recs.map(r => {
       const st = store.songStats('midi:' + r.id);
-      return `<button class="chapter song" data-midi="${esc(r.id)}"><div class="num">♫</div><div><h3>${esc(r.name)}</h3><p>bars ${r.opts.from + 1}–${r.opts.from + r.opts.bars} · ${r.opts.bpm} BPM</p>${st.plays ? `<span class="badge">best ${Math.round(st.best ?? 0)}% · ${st.plays} play${st.plays > 1 ? 's' : ''}</span>` : ''}</div></button>`;
+      let lv = ''; try { lv = levelBadge(difficulty(parseSong(midiToSong(parseMidi(r.bytes), r.opts, { id: 'midi:' + r.id, title: r.name })))); } catch {}
+      return `<button class="chapter song" data-midi="${esc(r.id)}"><div class="num">♫</div><div><h3>${esc(r.name)} ${lv}</h3><p>bars ${r.opts.from + 1}–${r.opts.from + r.opts.bars} · ${r.opts.bpm} BPM</p>${st.plays ? `<span class="badge">best ${Math.round(st.best ?? 0)}% · ${st.plays} play${st.plays > 1 ? 's' : ''}</span>` : ''}</div></button>`;
     }).join('') : '<p class="small">None yet. Import a .mid file to practise and play any music you have as MIDI: it is turned into sheet music you read, like the songs above.</p>';
     box.querySelectorAll('[data-midi]').forEach(b => (b.onclick = () => { const r = recs.find(x => x.id === b.dataset.midi); const sg = midiSong(r); if (sg) songPage(sg); }));
   }).catch(() => { const box = root.querySelector('#midilist'); if (box) box.innerHTML = '<p class="small">This browser does not allow saving files here (private mode?).</p>'; });
@@ -236,7 +247,7 @@ function songPage(sg, hands = null, note = '') {
   show(`<header><button class="secondary" id="back">← Songs</button><h1>${esc(sg.title)}</h1><span class="grow"></span>${inputChip()}</header>
     <main class="chapterpage">
       ${note ? `<div class="note">${note}</div>` : ''}
-      <p class="goal">${esc(sg.composer)} · ${ex.time.join('/')} · ${sg.key === 'C' ? 'C major' : keyName(sg.key)} · ${ex.bars} bars${songReady(sg) ? '' : ` · <b>uses chapter ${sg.chapter}: ${esc(chapterName(sg.chapter))}</b>`}</p>
+      <p class="goal">${levelBadge(difficulty(parseSong(sg)))} ${esc(sg.composer)} · ${ex.time.join('/')} · ${sg.key === 'C' ? 'C major' : keyName(sg.key)} · ${ex.bars} bars${songReady(sg) ? '' : ` · <b>uses chapter ${sg.chapter}: ${esc(chapterName(sg.chapter))}</b>`}</p>
       ${sg.note ? `<p class="small">${esc(sg.note)}</p>` : ''}
       ${sg.rec ? '<div class="row"><button id="msetup" class="secondary">Tracks, bars and tempo</button></div>' : ''}
       <div class="stage preview"><canvas id="cv"></canvas></div>

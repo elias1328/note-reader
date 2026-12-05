@@ -7,6 +7,7 @@ import { itemKey, noteName } from './music.js';
 import { KeyboardView } from './keyboard.js';
 import { ghostTracker, isNewNote, hintUpdater } from './assist.js';
 import { PRACTICE_PASS } from './chapters.js';
+import { playable } from './notation.js';
 
 const CHUNK = 4;        // bars generated at a time in endless mode
 const KEEP = 12;        // bars kept in the view (the oldest 4 are dropped behind you)
@@ -29,19 +30,21 @@ export function bestPace(times, w = PACE_WINDOW) {
   return best;
 }
 
-export function startPractice({ root, ch, app, onEnd, bars = 4, endless = false, title = null }) {
+/** ex: a fixed piece (a song) instead of generated music. Songs are not chapter practice: onEnd gets the counts only. */
+export function startPractice({ root, ch, app, onEnd, bars = 4, endless = false, title = null, ex: given = null }) {
   const { store, input } = app;
   const S = store.state.settings;
   const weightsNow = () => Object.fromEntries(ch.items.map((it, i) => [i, store.weakness(itemKey(it.midi, it.clef))]));
   const gen = from => generate(ch, { seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, bpm: 60, weights: weightsNow(), bars: endless ? CHUNK : bars, open: endless, from });
-  let ex = gen();
+  let ex = given ?? gen();
   if (endless) ex = appendEx(ex, gen(lastPitch(ex)));
   let notes = noteList(ex);
+  const HINT = `Play the note at the blue line (a chord: all its notes, in any order). Rests are skipped. Esc = ${endless ? 'stop and see how it went' : 'stop'}`;
   root.innerHTML = `
     <div class="game">
       <div class="hud"><span>${title ?? `${ch.id}. ${ch.name} · Practice${endless ? ' · endless' : ''}`}</span><span id="pos"></span><span class="acc" id="acc">${endless ? '' : 'no clock: the music waits for you'}</span></div>
       <div class="stage"><canvas id="cv"></canvas></div>
-      <div class="hint" id="hint">Play the note at the blue line. Rests are skipped. Esc = ${endless ? 'stop and see how it went' : 'stop'}</div>
+      <div class="hint" id="hint">${HINT}</div>
       <div id="kb"></div>
     </div>`;
   const $ = id => root.querySelector('#' + id);
@@ -60,12 +63,12 @@ export function startPractice({ root, ch, app, onEnd, bars = 4, endless = false,
 
   // endless: once you reach the last piece, add a new one; keep at most KEEP bars
   function extend() {
-    if (!endless || (notes[cur] && notes[cur].e.bar < ex.bars - CHUNK)) return;
+    if (!endless || (notes[cur] && notes[cur].bar < ex.bars - CHUNK)) return;
     ex = appendEx(ex, gen(lastPitch(ex)));
     if (ex.bars > KEEP) {
-      const d = dropBars(ex, CHUNK), gone = notes.filter(n => n.i < d.events).length;
+      const d = dropBars(ex, CHUNK), gone = notes.filter(n => n.items[0].i < d.events).length;
       ex = d.ex; fx = fx.slice(d.events); shown -= d.beats; cur -= gone;
-      counted = new Set([...counted].map(x => x - gone).filter(x => x >= 0));
+      counted = new Set([...counted].map(x => x - d.events).filter(x => x >= 0));   // counted holds event numbers
     }
     fx.length = ex.events.length; fx = Array.from(fx, x => x ?? null);
     notes = noteList(ex);
@@ -83,17 +86,19 @@ export function startPractice({ root, ch, app, onEnd, bars = 4, endless = false,
   function loop() {
     if (ended) return;
     const now = performance.now();
-    const target = cur < notes.length ? notes[cur].e.beat : ex.totalBeats;
+    const target = cur < notes.length ? notes[cur].beat : ex.totalBeats;
     // glide to the next note: the same speed at any frame rate (12% per 60 Hz frame); never lag more than 2 beats
     const dt = Math.min(250, now - (lastFrame ?? now)); lastFrame = now;
     shown += (target - shown) * (1 - Math.exp(-dt / 130));
     shown = Math.max(shown, target - 2);
     view.frame(shown, fx, new Set(), now, ghosts.list(now));
-    const n = notes[cur]?.e, h = {};
-    if (n) {
-      const helped = wrongAt && now - wrongAt > 2000;
-      if (helped) { h[n.midi] = 'start'; if (!helpAt) { helpAt = now; $('hint').textContent = `This note is ${noteName(n.midi)}: gold on the keyboard. Play it to go on.`; } }
-      else if (S.keyHints && ((cur === 0 && !total) || isNewNote(store, n.midi, n.clef))) h[n.midi] = cur === 0 && !total ? 'start' : 'new';
+    const step = notes[cur], h = {};
+    if (step) {
+      const helped = wrongAt && now - wrongAt > 2000, left = step.items.filter(it => !step.got.has(it.i));
+      if (helped) {
+        left.forEach(it => (h[it.e.midi] = 'start'));
+        if (!helpAt) { helpAt = now; $('hint').textContent = `${left.length > 1 ? `These notes are ${left.map(it => noteName(it.e.midi)).join(' + ')}` : `This note is ${noteName(left[0].e.midi)}`}: gold on the keyboard. Play ${left.length > 1 ? 'them' : 'it'} to go on.`; }
+      } else if (S.keyHints) left.forEach(it => { if ((cur === 0 && !total) || isNewNote(store, it.e.midi, it.e.clef)) h[it.e.midi] = cur === 0 && !total ? 'start' : 'new'; });
     }
     setHints(h);
     $('pos').textContent = endless ? '' : `${Math.min(cur + 1, notes.length)} / ${notes.length}`;
@@ -102,25 +107,36 @@ export function startPractice({ root, ch, app, onEnd, bars = 4, endless = false,
 
   const off = input.on(e => {
     if (ended || e.type !== 'on' || cur >= notes.length || pending) return;
-    const { e: n, i } = notes[cur], key = itemKey(n.midi, n.clef), now = performance.now();
-    if (e.midi === n.midi) {
-      if (!counted.has(cur)) { counted.add(cur); store.recordNote(key, true, null); firstRight++; tally(key, true); }
+    const step = notes[cur], now = performance.now();
+    const match = step.items.find(it => it.e.midi === e.midi && !step.got.has(it.i));
+    if (match) {
+      // a chord: every note of it, in any order (each counts once)
+      const { e: n, i } = match, key = itemKey(n.midi, n.clef);
+      step.got.add(i);
+      if (!counted.has(i)) { counted.add(i); store.recordNote(key, true, null); firstRight++; tally(key, true); }
       fx[i] = { state: 'hit', timing: 'perfect', delta: 0, at: now, name: store.showNameAfterHit(key) || !firstTry };
       total++; times.push(now); firsts.push(firstTry);
+      if (step.got.size < step.items.length) return;
       firstTry = true; wrongAt = 0; helpAt = 0;
-      $('hint').textContent = `Play the note at the blue line. Rests are skipped. Esc = ${endless ? 'stop and see how it went' : 'stop'}`;
+      $('hint').textContent = HINT;
       cur++;
       if (endless) { extend(); liveStats(); }
       else if (cur >= notes.length) pending = setTimeout(() => finish(false), 700);
+    } else if (step.items.some(it => it.e.midi === e.midi)) {
+      // already played this note of the chord: no harm done
     } else {
-      if (!counted.has(cur)) { counted.add(cur); store.recordNote(key, false, null, noteName(e.midi), noteName(n.midi)); tally(key, false); }
+      // the wrong key counts against the nearest note of the chord that is still to play
+      const left = step.items.filter(it => !step.got.has(it.i));
+      const { e: n, i } = left.reduce((a, b) => (Math.abs(b.e.midi - e.midi) < Math.abs(a.e.midi - e.midi) ? b : a));
+      const key = itemKey(n.midi, n.clef);
+      if (!counted.has(i)) { counted.add(i); store.recordNote(key, false, null, noteName(e.midi), noteName(n.midi)); tally(key, false); }
       firstTry = false; wrongAt = now; helpAt = 0;
       fx[i] = { state: 'wrong', played: e.midi, at: now };
       $('hint').textContent = `You played ${noteName(e.midi)} (in orange on the staff). The written note is ${e.midi < n.midi ? 'higher: further right' : 'lower: further left'}.`;
     }
   });
   function tally(key, ok) { const t = (per[key] ??= { n: 0, ok: 0 }); t.n++; if (ok) t.ok++; }
-  if (window.__noteReaderDebug) window.__noteReaderDebug.practice = { next: () => notes[cur]?.e, view: () => ({ bars: ex.bars, events: ex.events.length, cur, shown }) };   // automated play-tests only
+  if (window.__noteReaderDebug) window.__noteReaderDebug.practice = { next: () => notes[cur]?.items.find(it => !notes[cur].got.has(it.i))?.e, view: () => ({ bars: ex.bars, events: ex.events.length, cur, shown }) };   // automated play-tests only
   const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); finish(!endless || total < 1); } };
   window.addEventListener('keydown', onKey);
   raf = requestAnimationFrame(loop);
@@ -141,10 +157,21 @@ export function startPractice({ root, ch, app, onEnd, bars = 4, endless = false,
       return onEnd({ practice: true, endless: true, isRecord, firstRight, total, passed, best, avg: mins ? (times.length - 1) / mins : null, blocks,
         perNote: Object.entries(per).map(([key, v]) => ({ key, ...v })).sort((a, b) => a.ok / a.n - b.ok / b.n) });
     }
-    const passed = store.applyPractice(ch.id, firstRight, notes.length);
-    onEnd({ practice: true, firstRight, total: notes.length, passed, need: Math.ceil(notes.length * PRACTICE_PASS) });
+    const n = notes.reduce((t, st) => t + st.items.length, 0);
+    if (ch.song) { store.recordSongRun(ch.songId, { practice: true }); return onEnd({ practice: true, song: true, firstRight, total: n }); }
+    const passed = store.applyPractice(ch.id, firstRight, n);
+    onEnd({ practice: true, firstRight, total: n, passed, need: Math.ceil(n * PRACTICE_PASS) });
   }
 }
 
-const noteList = ex => ex.events.map((e, i) => ({ e, i })).filter(n => !n.e.rest);
+/** The steps to play: everything that starts on the same beat (a chord, or both hands) is one step. Tied-on notes are not played again. */
+function noteList(ex) {
+  const steps = [];
+  for (const p of playable(ex)) {
+    const last = steps.at(-1);
+    if (last && Math.abs(last.beat - p.e.beat) < 1e-6) last.items.push({ e: p.e, i: p.i });
+    else steps.push({ beat: p.e.beat, bar: p.e.bar, items: [{ e: p.e, i: p.i }], got: new Set() });
+  }
+  return steps;
+}
 const lastPitch = ex => [...ex.events].reverse().find(e => !e.rest)?.midi ?? null;

@@ -1,7 +1,8 @@
 // Draws real notation on a canvas: staves, clefs, notes, rests, ledger lines and play feedback.
 // The music scrolls at a constant speed (each beat takes the same width), so every note reaches the
 // line exactly on its beat and the motion itself keeps time, like any rhythm game.
-import { staffPos, noteName, isBlack, defaultClef } from './music.js';
+import { noteName, isBlack, defaultClef, spell, posOfDia, spelledName } from './music.js';
+import { engrave, shape, timeOf } from './notation.js';
 
 export const COLORS = {
   paper: '#F7F3EA', ink: '#141414', done: '#9C9A94',
@@ -9,9 +10,10 @@ export const COLORS = {
 };
 
 export class StaffView {
-  /** kind: 'treble' | 'grand' | 'rhythm' */
+  /** kind: 'treble' | 'bass' | 'grand' | 'rhythm' */
   constructor(canvas, kind) {
     this.cv = canvas; this.g = canvas.getContext('2d'); this.kind = kind;
+    this.fifths = 0; this.spread = 1;
     this.resize();
   }
 
@@ -30,24 +32,35 @@ export class StaffView {
       const mid = H / 2;
       this.bottom = { treble: mid + 2 * this.SP, bass: mid + 2 * this.SP, rhythm: mid };
     }
-    this.U = this.SP * 3.8;                       // width of one beat (constant: the scroll speed never changes)
-    this.panel = this.SP * (this.kind === 'grand' ? 4.8 : 4.2);   // fixed clef area on the left (the grand staff's clefs sit further in, after the brace)
-    this.playX = Math.max(this.panel + this.SP * 3, this.W * 0.28);
+    this.metrics();
     if (this.ex) this.layout(this.ex);
+  }
+  /** Beat width (constant: the scroll speed never changes during a piece), clef panel and playhead. */
+  metrics() {
+    const SP = this.SP, nKey = Math.abs(this.fifths);
+    this.U = SP * 3.8 * this.spread;
+    this.keyX = (this.kind === 'grand' ? SP * 1.6 : SP * 1.3) + SP * 2.9;   // where the key signature starts
+    this.panel = SP * (this.kind === 'grand' ? 4.8 : 4.2) + (nKey ? SP * (0.4 + nKey * 0.8) : 0);
+    this.playX = Math.max(this.panel + SP * 4.5, this.W * 0.28);
   }
 
   y(pos, clef) { return clef === 'rhythm' ? this.bottom.rhythm : this.bottom[clef] - (pos * this.SP) / 2; }
 
-  // ---------- layout of a scrolling exercise ----------
+  // ---------- layout of a scrolling exercise or song ----------
   layout(ex) {
     this.ex = ex;
+    this.fifths = ex.key || 0;
+    const durs = ex.events.filter(e => !e.rest).map(e => e.dur), minDur = durs.length ? Math.min(...durs) : 1;
+    this.spread = minDur < 0.5 - 1e-6 ? 3 : minDur < 1 - 1e-6 ? 1.6 : 1;   // short notes get more room
+    this.metrics();
+    this.eng = engrave(ex);
     const m = this.SP * 1.6;                      // note head sits this far into its slot
     const x0 = this.SP * 3.2;                     // room for the time signature
     this.slots = ex.events.map(e => ({ x: x0 + e.beat * this.U, w: e.dur * this.U, head: x0 + m + e.beat * this.U, e }));
-    this.barX = [];
-    this.slots.forEach((s, i) => { const nx = this.slots[i + 1]; if (!nx || nx.e.bar !== s.e.bar) this.barX.push({ x: s.x + s.w, bar: s.e.bar }); });
-    this.firstHead = this.slots[0].head;
-    this.fillRests = this.kind === 'grand' ? silentRests(ex, this.slots) : [];
+    const st = this.eng.starts;
+    this.barX = st.slice(1).map((b, i) => ({ x: x0 + b * this.U, start: x0 + st[i] * this.U, bar: i }));
+    this.firstHead = x0 + m;
+    this.fillRests = this.kind === 'grand' && !ex.explicitRests ? silentRests(ex, this.slots) : [];
   }
 
   /** Content x for a time in beats: a straight line, so a note's head is at the playhead exactly on its beat. */
@@ -60,31 +73,49 @@ export class StaffView {
    * goldBars: Set of bar numbers played all-perfect.
    */
   frame(beat, fx, goldBars, now, ghosts = []) {
-    const g = this.g;
+    const g = this.g, eng = this.eng, ev = this.ex.events;
     g.fillStyle = COLORS.paper; g.fillRect(0, 0, this.W, this.H);
     const off = Math.round((this.playX - this.scrollX(beat)) * 2) / 2;
-    const X = x => x + off;
-    // gold bars
-    let prevX = this.slots[0].x;
-    this.barX.forEach(b => {
-      if (goldBars.has(b.bar)) { g.fillStyle = 'rgba(226,178,58,0.18)'; g.fillRect(X(prevX), 0, b.x - prevX, this.H); }
-      prevX = b.x;
-    });
+    const X = x => x + off, visible = x => x > this.panel - 60 && x < this.W + 60;
+    this.barX.forEach(b => { if (goldBars.has(b.bar)) { g.fillStyle = 'rgba(226,178,58,0.18)'; g.fillRect(X(b.start), 0, b.x - b.start, this.H); } });
     this.drawStaffLines(0, this.W);
-    // time signature
     this.timeSig(X(this.SP * 1.2));
-    // bar lines
     g.strokeStyle = COLORS.ink; g.lineWidth = 1.3;
     this.barX.forEach((b, i) => this.barline(X(b.x), i === this.barX.length - 1));
-    // notes and rests
+    // rests (a rest that fills its bar sits in the middle of the bar)
     this.slots.forEach((s, i) => {
-      const x = X(s.head);
-      if (x < this.panel - 40 || x > this.W + 40) return;
-      this.drawEvent(s.e, x, fx[i], now);
+      if (!s.e.rest) return;
+      let x = X(s.head);
+      if (eng.fullBar.has(i)) { const b = this.barX[s.e.bar]; if (b) x = X((b.start + b.x) / 2); }
+      if (visible(x)) this.drawRest(s.e, x, eng.notes[i]);
     });
-    // the staff that is silent still shows its rests (a whole rest for an empty bar)
-    for (const r of this.fillRests) { const x = X(r.x); if (x > this.panel - 40 && x < this.W + 40) this.drawRest(r, x); }
-    // playhead
+    for (const r of this.fillRests) { const x = X(r.x); if (visible(x)) this.drawRest(r, x, shape(r.dur)); }
+    // beams first decide where their stems end
+    const stemTo = new Map();
+    eng.beams.forEach(b => {
+      const xs = b.groups.map(gi => X(this.slots[eng.groups[gi].idx[0]].head));
+      if (!xs.some(visible)) return;
+      b._xs = xs; b._ys = this.beamY(b, xs);
+      // a beam that would run off the canvas goes to the other side of the notes instead
+      if (!b._fit && b._ys.some(y => y < this.SP * 0.6 || y > this.H - this.SP * 0.6)) {
+        b.up = !b.up; b.groups.forEach(gi => (this.eng.groups[gi].up = b.up));
+        const other = this.beamY(b, xs);
+        if (other.some(y => y < this.SP * 0.6 || y > this.H - this.SP * 0.6)) { b.up = !b.up; b.groups.forEach(gi => (this.eng.groups[gi].up = b.up)); }
+        else b._ys = other;
+      }
+      b._fit = true;
+      b.groups.forEach((gi, k) => stemTo.set(gi, b._ys[k]));
+    });
+    eng.groups.forEach((gr, gi) => {
+      const x = X(this.slots[gr.idx[0]].head);
+      if (!visible(x) && !stemTo.has(gi)) return;
+      this.drawGroup(gr, gr.idx.map(i => ({ e: ev[i], n: eng.notes[i], f: fx[i] })), x, now, stemTo.get(gi));
+    });
+    eng.beams.forEach(b => { if (b._xs) this.drawBeam(b, fx, now); });
+    eng.ties.forEach(([a, b]) => {
+      const xa = X(this.slots[a].head), xb = X(this.slots[b].head);
+      if (visible(xa) || visible(xb)) this.tie(xa, xb, eng.notes[a].pos, ev[a].clef, eng.groups[eng.notes[a].group]?.up);
+    });
     g.fillStyle = COLORS.playhead; g.fillRect(this.playX - 1.5, 0, 3, this.H);
     this.drawGhosts(ghosts, this.playX, now);
     this.drawPanel();
@@ -102,24 +133,24 @@ export class StaffView {
   clefFor(midi) { return this.kind === 'grand' ? defaultClef(midi) : this.kind; }
 
   /**
-   * A key you played, drawn where it really is: on its own staff (grand staff), with ledger lines and a sharp.
+   * A key you played, drawn where it really is: on its own staff (grand staff), with ledger lines and an accidental.
    * Notes more than 4 ledger lines away are not squeezed onto the staff (that would put them in the wrong place):
    * their name is written instead, with an arrow pointing the way.
    */
   playedMark(midi, x, color, cross) {
     const clef = this.clefFor(midi);
     if (clef === 'rhythm') return;
-    const g = this.g, SP = this.SP, pos = staffPos(midi, clef);
+    const g = this.g, SP = this.SP, sp = spell(midi, this.fifths), pos = posOfDia(sp.dia, clef);
     if (pos < -8 || pos > 16) {
       const up = pos > 16, y = up ? this.staffTop(clef) - SP * 3.2 : this.staffBottom(clef) + SP * 3.2;   // clear of written notes on ledger lines
       g.fillStyle = color; g.font = `bold ${SP * 1.05}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(`${noteName(midi)} ${up ? '↑' : '↓'}`, x, y);
+      g.fillText(`${spelledName(sp.dia, sp.alter)} ${up ? '↑' : '↓'}`, x, y);
       return;
     }
     const y = this.y(pos, clef);
     this.ledgers(x, pos, clef, color);
     if (cross) xHead(g, x, y, SP * 0.5, color); else this.head(x, y, 1, color);
-    if (isBlack(midi)) this.sharp(x, y, color);
+    if (sp.alter) this.accidental(sp.alter > 0 ? '#' : 'b', x - SP * 1.5, y, color);
   }
 
   /**
@@ -149,14 +180,15 @@ export class StaffView {
 
   timeSig(x) {
     const g = this.g, SP = this.SP; g.fillStyle = COLORS.ink;
-    // each digit is exactly two spaces tall: the top one fills the upper half of the staff, the bottom one the lower half
+    const [n, d] = this.ex ? timeOf(this.ex) : [4, 4];
+    // each number is exactly two spaces tall: the top one fills the upper half of the staff, the bottom one the lower half
     for (const c of this.clefs()) {
-      if (c === 'rhythm') { fitDigit(g, '4', x, this.y(0, c) - SP * 2, SP * 2); fitDigit(g, '4', x, this.y(0, c), SP * 2); continue; }
-      fitDigit(g, '4', x, this.y(8, c), SP * 2); fitDigit(g, '4', x, this.y(4, c), SP * 2);
+      if (c === 'rhythm') { fitDigit(g, String(n), x, this.y(0, c) - SP * 2, SP * 2); fitDigit(g, String(d), x, this.y(0, c), SP * 2); continue; }
+      fitDigit(g, String(n), x, this.y(8, c), SP * 2); fitDigit(g, String(d), x, this.y(4, c), SP * 2);
     }
   }
 
-  /** Fixed left panel with clefs (notes scroll underneath it). */
+  /** Fixed left panel with clefs and key signature (notes scroll underneath it). */
   drawPanel() {
     const g = this.g, SP = this.SP;
     const fade = SP * 1.5;   // notes that have been played fade out before they reach the clef
@@ -168,6 +200,17 @@ export class StaffView {
     g.strokeStyle = COLORS.ink; g.lineWidth = 1.3;
     if (this.kind === 'grand') this.system();
     this.drawClefs(this.kind === 'grand' ? SP * 1.6 : SP * 1.3);
+    this.keySig(this.keyX);
+  }
+  /** Key signature: sharps or flats at their standard places (bass clef: two steps lower than treble). */
+  keySig(x) {
+    const f = this.fifths;
+    if (!f) return;
+    const pos = f > 0 ? [8, 5, 9, 6, 3, 7, 4] : [4, 7, 3, 6, 2, 5, 1];
+    for (const c of this.clefs()) {
+      if (c === 'rhythm') continue;
+      for (let k = 0; k < Math.abs(f); k++) this.accidental(f > 0 ? '#' : 'b', x + k * this.SP * 0.8, this.y(pos[k] - (c === 'bass' ? 2 : 0), c), COLORS.ink);
+    }
   }
   /** Grand staff: the brace and the line joining both staves. */
   system() {
@@ -188,21 +231,71 @@ export class StaffView {
   }
 
   // ---------- notes ----------
+  /** A single note or rest (static views: drills, lessons). e may carry spell/alter; f = feedback. */
   drawEvent(e, x, f, now) {
-    if (e.rest) return this.drawRest(e, x);
-    const clef = e.clef, pos = clef === 'rhythm' ? 0 : staffPos(e.midi, clef);
-    const y = this.y(pos, clef);
-    let color = COLORS.ink;
-    if (f?.state === 'hit') color = now - f.at < 300 ? COLORS.correct : COLORS.done;
-    if (f?.state === 'hit' && f.timing === 'perfect' && now - f.at < 260) this.glow(x, y, 1 - (now - f.at) / 260);
-    this.ledgers(x, pos, clef, color);
-    this.head(x, y, e.dur, color);
-    this.stem(x, y, pos, e.dur, color, clef);
-    if (e.midi != null && isBlack(e.midi)) this.sharp(x, y, color);
+    const sh = shape(e.dur ?? 1);
+    if (e.rest) return this.drawRest(e, x, sh);
+    const sp = e.spell != null ? { dia: e.spell, alter: e.alter ?? 0 } : e.clef === 'rhythm' ? { dia: 0, alter: 0 } : spell(e.midi, this.fifths);
+    const pos = e.clef === 'rhythm' ? 0 : posOfDia(sp.dia, e.clef);
+    const acc = sp.alter ? (sp.alter > 0 ? '#' : 'b') : null;
+    const gr = { clef: e.clef, base: sh.base, dots: sh.dots, lo: pos, hi: pos, up: e.clef === 'rhythm' || pos < 4, beam: -1 };
+    this.drawGroup(gr, [{ e, n: { pos, acc, dia: sp.dia, alter: sp.alter }, f }], x, now);
+  }
+
+  /**
+   * A chord (or single note): heads, ledger lines, accidentals, dots, one stem, a flag if not beamed,
+   * and the play feedback for each note. notes: [{e, n: {pos, acc, dia, alter}, f}]. stemTo: y where a beam is.
+   */
+  drawGroup(gr, notes, x, now, stemTo = null) {
+    const g = this.g, SP = this.SP, clef = gr.clef;
+    const colorOf = f => (f?.state === 'hit' ? (now - f.at < 300 ? COLORS.correct : COLORS.done) : COLORS.ink);
+    const sorted = [...notes].sort((a, b) => a.n.pos - b.n.pos);
+    // seconds (neighbouring notes) can't share a column: one of them moves to the other side of the stem
+    const W = SP * 1.18;
+    sorted.forEach(o => { o.dx = 0; });
+    if (gr.up) for (let k = 1; k < sorted.length; k++) { if (sorted[k].n.pos - sorted[k - 1].n.pos === 1 && !sorted[k - 1].dx) sorted[k].dx = W; }
+    else for (let k = sorted.length - 2; k >= 0; k--) { if (sorted[k + 1].n.pos - sorted[k].n.pos === 1 && !sorted[k + 1].dx) sorted[k].dx = -W; }
+    const ink = notes.every(o => o.f?.state === 'hit') ? colorOf(notes[0].f) : COLORS.ink;
+    if (clef !== 'rhythm') { this.ledgers(x, gr.lo, clef, ink); this.ledgers(x, gr.hi, clef, ink); }
+    // accidentals, top down, in columns so they don't collide
+    let col = 0, lastPos = null;
+    const minDx = Math.min(0, ...sorted.map(o => o.dx));
+    [...sorted].reverse().forEach(o => {
+      if (!o.n.acc) return;
+      col = lastPos != null && lastPos - o.n.pos < 6 ? col + 1 : 0; lastPos = o.n.pos;
+      this.accidental(o.n.acc, x + minDx - SP * 1.5 - col * SP * 0.95, this.y(o.n.pos, clef), colorOf(o.f));
+    });
+    for (const o of sorted) {
+      const y = this.y(o.n.pos, clef), hx = x + o.dx, c = colorOf(o.f);
+      if (o.f?.state === 'hit' && o.f.timing === 'perfect' && now - o.f.at < 260) this.glow(hx, y, 1 - (now - o.f.at) / 260);
+      this.head(hx, y, gr.base, c);
+      if (gr.dots) { g.fillStyle = c; g.beginPath(); g.arc(x + Math.max(0, ...sorted.map(s => s.dx)) + SP * 1.15, o.n.pos % 2 === 0 && clef !== 'rhythm' ? y - SP * 0.5 : y, SP * 0.17, 0, Math.PI * 2); g.fill(); }
+    }
+    // stem (and flag)
+    if (gr.base < 4) {
+      g.strokeStyle = ink; g.lineWidth = Math.max(1.5, SP * 0.09);
+      const yLo = this.y(gr.lo, clef), yHi = this.y(gr.hi, clef), mid = clef === 'rhythm' ? yLo : this.y(4, clef);
+      const flags = gr.beam < 0 ? (gr.base <= 0.25 ? 2 : gr.base <= 0.5 ? 1 : 0) : 0;
+      const len = SP * (3.5 + (flags > 1 ? 0.8 : 0));
+      if (gr.up) {
+        const sx = x + SP * 0.56, end = stemTo ?? Math.min(yHi - len, mid);
+        line(g, sx, yLo - SP * 0.1, sx, end);
+        for (let k = 0; k < flags; k++) this.flag(sx, end + k * SP * 0.8, 1, ink);
+      } else {
+        const sx = x - SP * 0.56, end = stemTo ?? Math.max(yLo + len, mid);
+        line(g, sx, yHi + SP * 0.1, sx, end);
+        for (let k = 0; k < flags; k++) this.flag(sx, end - k * SP * 0.8, -1, ink);
+      }
+    }
+    for (const o of sorted) this.feedback(o.e, o.n, x + o.dx, this.y(o.n.pos, clef), o.f, now, clef);
+  }
+
+  /** Ticks, timing marks, note names after a hit, rings and the ✕ for a wrong key. */
+  feedback(e, n, x, y, f, now, clef) {
     if (!f) return;
     const SP = this.SP, g = this.g;
     if (f.state === 'hit') {
-      tick(g, x - SP * 0.4, this.staffTop(clef) - SP * 1.1, SP * 0.8, COLORS.correct);
+      tick(g, x - SP * 0.4, Math.min(this.staffTop(clef), y - SP) - SP * 1.1, SP * 0.8, COLORS.correct);
       if (f.timing !== 'perfect') {   // early/late mark
         g.strokeStyle = COLORS.timing; g.lineWidth = 3;
         const side = f.delta < 0 ? -1 : 1;
@@ -212,7 +305,7 @@ export class StaffView {
       if (f.name && now - f.at < 650) {
         g.globalAlpha = Math.min(1, (650 - (now - f.at)) / 250);
         g.fillStyle = COLORS.correct; g.font = `bold ${SP * 1.1}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(noteName(e.midi), x, Math.max(y, this.staffBottom(clef)) + SP * 2.2);
+        g.fillText(n.dia != null ? spelledName(n.dia, n.alter).replace(/\d+$/, '') + Math.floor(n.dia / 7) : noteName(e.midi), x, Math.max(y, this.staffBottom(clef)) + SP * 2.2);
         g.globalAlpha = 1;
       }
     } else if (f.state === 'wrong') {
@@ -222,6 +315,63 @@ export class StaffView {
     } else if (f.state === 'miss') {
       ring(g, x, y, SP * 1.05, COLORS.wrong, true);
     }
+  }
+
+  /**
+   * Where a beam goes, at each of its stems: a straight line that follows the notes (slanted by at most
+   * one space) and leaves every stem at least a stem's length. Returns the y at each stem.
+   */
+  beamY(b, xs) {
+    const eng = this.eng, SP = this.SP, d = b.up ? -1 : 1;
+    const gs = b.groups.map(gi => eng.groups[gi]), sixteenth = gs.some(gr => gr.base <= 0.25);
+    const len = SP * (3.0 + (sixteenth ? 0.6 : 0));
+    const ideal = gs.map(gr => this.y(b.up ? gr.hi : gr.lo, gr.clef) + d * len);
+    const span = xs.at(-1) - xs[0] || 1;
+    const rise = Math.max(-SP, Math.min(SP, ideal.at(-1) - ideal[0]));
+    let line = xs.map(x => ideal[0] + (rise * (x - xs[0])) / span);
+    // move the whole line out until no stem is shorter than len
+    const push = b.up ? Math.min(0, ...ideal.map((y, k) => y - line[k])) : Math.max(0, ...ideal.map((y, k) => y - line[k]));
+    line = line.map(y => y + push);
+    return line;
+  }
+  drawBeam(b, fx, now) {
+    const g = this.g, SP = this.SP, eng = this.eng, t = SP * 0.48, dir = b.up ? 1 : -1;
+    const xs = b._xs.map(x => x + (b.up ? SP * 0.56 : -SP * 0.56)), ys = b._ys;
+    const done = b.groups.every(gi => eng.groups[gi].idx.every(i => fx[i]?.state === 'hit'));
+    g.fillStyle = done ? COLORS.done : COLORS.ink;
+    // a slanted bar (parallelogram) from stem x1 to x2; y follows the beam line
+    const yAt = x => ys[0] + ((ys.at(-1) - ys[0]) * (x - xs[0])) / ((xs.at(-1) - xs[0]) || 1);
+    const bar = (x1, x2, level) => {
+      const off = dir * level * SP * 0.75, w = Math.max(1.5, SP * 0.09) / 2, a = Math.min(x1, x2) - (x1 < x2 ? 0 : 0), z = Math.max(x1, x2) + w;
+      const ya = yAt(a) + off, yz = yAt(z) + off, th = b.up ? t : -t;
+      g.beginPath(); g.moveTo(a, ya); g.lineTo(z, yz); g.lineTo(z, yz + th); g.lineTo(a, ya + th); g.closePath(); g.fill();
+    };
+    bar(xs[0], xs.at(-1), 0);
+    // second beam: between neighbouring sixteenths; a lone sixteenth gets a short stub towards its neighbour
+    const six = b.groups.map(gi => eng.groups[gi].base <= 0.25);
+    for (let k = 0; k < six.length; k++) {
+      if (!six[k]) continue;
+      if (six[k + 1]) { bar(xs[k], xs[k + 1], 1); continue; }
+      if (k > 0 && six[k - 1]) continue;
+      const toward = k + 1 < xs.length ? xs[k] + SP * 0.9 : xs[k] - SP * 0.9;
+      bar(xs[k], toward, 1);
+    }
+  }
+  flag(x, y, dir, color) {
+    const g = this.g, SP = this.SP; g.fillStyle = color; g.beginPath();
+    g.moveTo(x, y);
+    g.bezierCurveTo(x + SP * 0.1, y + dir * SP * 0.9, x + SP * 1.1, y + dir * SP * 1.2, x + SP * 0.7, y + dir * SP * 2.6);
+    g.bezierCurveTo(x + SP * 0.95, y + dir * SP * 1.5, x + SP * 0.3, y + dir * SP * 1.3, x, y + dir * SP * 1.1);
+    g.closePath(); g.fill();
+  }
+  /** A tie: a thin crescent between two heads, on the side away from the stems. */
+  tie(x1, x2, pos, clef, up) {
+    const g = this.g, SP = this.SP, y = this.y(pos, clef), d = up ? 1 : -1;
+    const a = x1 + SP * 0.7, b = x2 - SP * 0.7, yy = y + d * SP * 0.55, h = d * Math.min(SP * 1.2, SP * 0.4 + (b - a) * 0.08);
+    g.fillStyle = COLORS.ink; g.beginPath(); g.moveTo(a, yy);
+    g.quadraticCurveTo((a + b) / 2, yy + h, b, yy);
+    g.quadraticCurveTo((a + b) / 2, yy + h - d * SP * 0.22, a, yy);
+    g.fill();
   }
 
   head(x, y, dur, color) {
@@ -241,39 +391,42 @@ export class StaffView {
     g.fill('evenodd');
     g.restore();
   }
-  stem(x, y, pos, dur, color, clef) {
-    if (dur >= 4) return;
-    const g = this.g, SP = this.SP; g.strokeStyle = color; g.lineWidth = Math.max(1.5, SP * 0.09);
-    const up = clef === 'rhythm' || pos < 4;
-    const mid = clef === 'rhythm' ? y : this.y(4, clef);
-    // standard length is 3.5 spaces; notes far outside the staff get a stem that reaches the middle line
-    if (up) line(g, x + SP * 0.56, y - SP * 0.1, x + SP * 0.56, Math.min(y - SP * 3.5, mid));
-    else line(g, x - SP * 0.56, y + SP * 0.1, x - SP * 0.56, Math.max(y + SP * 3.5, mid));
-  }
   ledgers(x, pos, clef, color) {
     if (clef === 'rhythm') return;
     const g = this.g, SP = this.SP; g.strokeStyle = color; g.lineWidth = 1.3;
     for (let p = -2; p >= pos; p -= 2) line(g, x - SP, this.y(p, clef), x + SP, this.y(p, clef));
     for (let p = 10; p <= pos; p += 2) line(g, x - SP, this.y(p, clef), x + SP, this.y(p, clef));
   }
-  sharp(x, y, color) {
+  /** ♯ ♭ ♮ centred on a line or space (the flat's bowl sits on it, so the flat is drawn a little higher). */
+  accidental(kind, x, y, color) {
     const g = this.g, SP = this.SP; g.fillStyle = color; g.font = `${SP * 1.8}px "Segoe UI Symbol", serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('♯', x - SP * 1.5, y);
+    g.fillText(kind === '#' ? '♯' : kind === 'b' ? '♭' : '♮', x, kind === 'b' ? y - SP * 0.35 : y);
   }
-  drawRest(e, x) {
+  sharp(x, y, color) { this.accidental('#', x - this.SP * 1.5, y, color); }
+  drawRest(e, x, sh = shape(e.dur)) {
     const g = this.g, SP = this.SP, clef = this.clefs().includes(e.clef) ? e.clef : this.clefs()[0];
-    const mid = clef === 'rhythm' ? this.y(0, 'rhythm') : this.y(4, clef);
+    const mid = clef === 'rhythm' ? this.y(0, 'rhythm') : this.y(4, clef), full = sh.full || this.eng?.fullBar?.has?.(this.ex?.events.indexOf(e));
     g.fillStyle = COLORS.ink; g.strokeStyle = COLORS.ink;
-    if (e.dur >= 4) g.fillRect(x - SP * 0.6, clef === 'rhythm' ? mid : mid - SP, SP * 1.2, SP * 0.5);   // whole rest hangs from a line (the 4th, or the single rhythm line)
-    else if (e.dur >= 2) g.fillRect(x - SP * 0.6, mid - SP * 0.5, SP * 1.2, SP * 0.5); // half rest sits on a line
-    else {                                                                              // quarter rest
+    if (sh.base >= 4 || full) g.fillRect(x - SP * 0.6, clef === 'rhythm' ? mid : mid - SP, SP * 1.2, SP * 0.5);   // whole rest hangs from a line (the 4th, or the single rhythm line)
+    else if (sh.base >= 2) g.fillRect(x - SP * 0.6, mid - SP * 0.5, SP * 1.2, SP * 0.5); // half rest sits on a line
+    else if (sh.base >= 1) {                                                             // quarter rest
       g.lineWidth = SP * 0.28; g.lineCap = 'round'; g.beginPath();
       g.moveTo(x - SP * 0.3, mid - SP * 1.5); g.lineTo(x + SP * 0.3, mid - SP * 0.7);
       g.lineTo(x - SP * 0.25, mid - SP * 0.1); g.lineTo(x + SP * 0.3, mid + SP * 0.6);
       g.stroke(); g.lineWidth = SP * 0.22; g.beginPath();
       g.moveTo(x + SP * 0.3, mid + SP * 0.6); g.quadraticCurveTo(x - SP * 0.6, mid + SP * 0.4, x - SP * 0.1, mid + SP * 1.3); g.stroke();
       g.lineCap = 'butt';
+    } else {                                                                             // eighth (one hook) or sixteenth (two)
+      const hooks = sh.base <= 0.25 ? 2 : 1;
+      g.lineWidth = Math.max(1.6, SP * 0.12);
+      line(g, x + SP * 0.45, mid - SP * 0.75, x - SP * 0.05, mid + SP * (hooks > 1 ? 1.5 : 1.0));
+      for (let k = 0; k < hooks; k++) {
+        const hy = mid - SP * 0.65 + k * SP * 0.9, hx = x + SP * 0.42 - k * SP * 0.22;
+        g.beginPath(); g.arc(hx - SP * 0.5, hy - SP * 0.05, SP * 0.2, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.moveTo(hx - SP * 0.6, hy + SP * 0.05); g.quadraticCurveTo(hx - SP * 0.2, hy + SP * 0.25, hx, hy - SP * 0.1); g.stroke();
+      }
     }
+    if (sh.dots && !full) { g.beginPath(); g.arc(x + SP * 0.9, mid - SP * 0.5, SP * 0.17, 0, Math.PI * 2); g.fill(); }
   }
   glow(x, y, a) {
     const g = this.g, r = this.SP * 2.4, gr = g.createRadialGradient(x, y, 0, x, y, r);
@@ -293,12 +446,14 @@ export class StaffView {
     g.strokeStyle = COLORS.ink; g.lineWidth = 1.3;
     if (this.kind === 'grand') this.system();
     this.drawClefs(this.kind === 'grand' ? this.SP * 1.6 : this.SP * 1.3);
+    this.keySig(this.keyX);
     const n = notes.length, x0 = this.panel + this.SP * 3, span = this.W - x0 - this.SP * 3;
     notes.forEach((nt, i) => {
       const x = nt.x ?? (n === 1 ? x0 + span / 2 : x0 + (span * i) / Math.max(1, n - 1));
-      this.drawEvent({ midi: nt.midi, clef: nt.clef, dur: nt.dur ?? 1, rest: !!nt.rest }, x, nt.f, now);
+      this.drawEvent({ midi: nt.midi, clef: nt.clef, dur: nt.dur ?? 1, rest: !!nt.rest, spell: nt.spell, alter: nt.alter }, x, nt.f, now);
       if (nt.rest) { if (nt.label) this.label(x, nt.label, this.clefs()[0]); return; }
-      const y = this.clefs().includes(nt.clef) ? this.y(nt.clef === 'rhythm' ? 0 : staffPos(nt.midi, nt.clef), nt.clef) : 0;
+      const d = nt.spell ?? spell(nt.midi, this.fifths).dia;
+      const y = this.clefs().includes(nt.clef) ? this.y(nt.clef === 'rhythm' ? 0 : posOfDia(d, nt.clef), nt.clef) : 0;
       if (nt.color) this.head(x, y, nt.dur ?? 1, nt.color);
       if (nt.ring) ring(g, x, y, this.SP * 1.2, nt.ring, false);
       if (nt.label) this.label(x, nt.label, nt.clef);

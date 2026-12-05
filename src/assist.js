@@ -28,7 +28,7 @@ export function keyHints({ ch, store, countIn, first, next }) {
   const S = store.state.settings, h = {};
   if (!S.keyHints || ch.mode === 'rhythm') return h;
   if (countIn) {
-    if (store.chapter(ch.id).done || !first) return h;
+    if (!first || (!ch.song && store.chapter(ch.id).done)) return h;
     // the hand position (only the staff/hand you start with), and the starting key
     ch.items.filter(it => it.clef === first.clef).forEach(it => (h[it.midi] = 'area'));
     h[first.midi] = 'start';

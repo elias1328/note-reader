@@ -12,7 +12,7 @@
 // Make sure an update is never half-loaded from the browser cache: check every file with the server first
 // (unchanged files answer "not modified", so this is quick), then start the game.
 const FILES = ['assist', 'audio', 'chapters', 'drill', 'freeplay', 'generator', 'input', 'instruments', 'judge', 'keyboard', 'lessons',
-  'main', 'music', 'notepool', 'onboard', 'pitch', 'practice', 'progress', 'render', 'rng', 'run', 'samples', 'score', 'stats', 'statsview', 'track'].map(f => `src/${f}.js`);
+  'main', 'music', 'notation', 'notepool', 'onboard', 'pitch', 'practice', 'progress', 'render', 'rng', 'run', 'samples', 'score', 'songs', 'stats', 'statsview', 'track'].map(f => `src/${f}.js`);
 await Promise.all(['style.css', ...FILES].map(f => fetch(f, { cache: 'no-cache' }).catch(() => {})));
 const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'style.css';
 document.head.appendChild(css);

@@ -8,15 +8,27 @@ import { itemKey, noteName } from './music.js';
 import { KeyboardView } from './keyboard.js';
 import { ghostTracker, keyHints, hintUpdater } from './assist.js';
 
-const COUNT_IN_BEATS = 8;   // 2 bars (GAME_PLAN.md 4: two bars of count-in in the first chapters)
 
-export function startRun({ root, ch, mode, app, onEnd }) {
+/**
+ * ch: a chapter, or for a song a pseudo-chapter {song: true, id, name, staff, items}; then pass ex (the song,
+ * already at its tempo) and mode 'song'. Songs are scored but never move chapter progress.
+ */
+export function startRun({ root, ch, mode, app, onEnd, ex: given = null }) {
   const { store, audio, input } = app;
-  const st = store.chapter(ch.id), settings = store.state.settings;
-  const step = mode === 'testout' ? ch.tempos.length - 1 : st.step;
-  const bpm = mode === 'testout' ? ch.tempos.at(-1) : tempoFor(ch, step, mode);
-  const weights = ch.items ? Object.fromEntries(ch.items.map((it, i) => [i, store.weakness(itemKey(it.midi, it.clef))])) : null;
-  const ex = generate(ch, { seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, bpm, weights });
+  const settings = store.state.settings, isSong = mode === 'song';
+  let bpm, ex;
+  if (isSong) { ex = given; bpm = ex.bpm; }
+  else {
+    const st = store.chapter(ch.id);
+    const step = mode === 'testout' ? ch.tempos.length - 1 : st.step;
+    bpm = mode === 'testout' ? ch.tempos.at(-1) : tempoFor(ch, step, mode);
+    const weights = ch.items ? Object.fromEntries(ch.items.map((it, i) => [i, store.weakness(itemKey(it.midi, it.clef))])) : null;
+    ex = generate(ch, { seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, bpm, weights });
+  }
+  // count-in: two bars of clicks; a pickup (upbeat) comes in at the end of the second bar
+  const L = ex.beatsPerBar ?? 4, pickup = ex.pickup ?? 0, COUNT_IN_BEATS = 2 * L - pickup;
+  const barBeat = b => (((b - pickup) % L) + L) % L;
+  const tick = 4 / (ex.time?.[1] ?? 4);   // the metronome clicks quarters, or eighths in x/8 time
   const notes = toTimedNotes(ex);
   const beatMs = 60000 / bpm;
   const canFail = mode === 'push' || mode === 'testout';
@@ -26,12 +38,12 @@ export function startRun({ root, ch, mode, app, onEnd }) {
   const fx = new Array(ex.events.length).fill(null);
   const goldBars = new Set(), checkedBars = new Set();
   const runConf = {}, runTrouble = {};
-  const modeLabel = { comfortable: 'Comfortable', stretch: 'Stretch', push: 'Push me', testout: 'Test-out' }[mode];
+  const modeLabel = { comfortable: 'Comfortable', stretch: 'Stretch', push: 'Push me', testout: 'Test-out', song: 'Song' }[mode];
 
   root.innerHTML = `
     <div class="game" id="game">
       <div class="hud">
-        <span>${ch.id}. ${ch.name}</span>
+        <span>${isSong ? ch.name : `${ch.id}. ${ch.name}`}</span>
         <span>${bpm} BPM · ${modeLabel}${canFail ? ' · can fail' : ''}</span>
         <span class="acc" id="acc">&nbsp;</span>
       </div>
@@ -61,8 +73,8 @@ export function startRun({ root, ch, mode, app, onEnd }) {
   function scheduleClicks() {
     const horizon = performance.now() + 200;
     while (nextClick < lastBeat && T0 + nextClick * beatMs < horizon) {
-      audio.click(T0 + nextClick * beatMs, ((nextClick % 4) + 4) % 4 === 0, bus);
-      nextClick++;
+      audio.click(T0 + nextClick * beatMs, Math.abs(barBeat(nextClick)) < 1e-6 || Math.abs(barBeat(nextClick) - L) < 1e-6, bus);
+      nextClick += tick;
     }
   }
 
@@ -149,8 +161,8 @@ export function startRun({ root, ch, mode, app, onEnd }) {
     // HUD
     const count = $('count');
     if (beat < 0) {
-      const b = Math.floor(beat + COUNT_IN_BEATS);
-      count.innerHTML = (beat > -4 ? String((b % 4) + 1) : (b % 4 === 0 ? 'Get ready' : '·')) + (Object.values(hints).includes('start') ? '<small>Start on the gold key</small>' : '');
+      const b = Math.floor(beat / tick + 1e-6) * tick, lastBar = beat > -L - pickup, n = Math.round(barBeat(b) / tick) % Math.round(L / tick);
+      count.innerHTML = (lastBar ? String(n + 1) : (n === 0 ? 'Get ready' : '·')) + (Object.values(hints).includes('start') ? '<small>Start on the gold key</small>' : '');
     } else count.textContent = '';
     $('nerve').style.width = scorer.nerve + '%';
     $('nerve').className = scorer.nerve < 30 ? 'low' : '';
@@ -185,9 +197,14 @@ export function startRun({ root, ch, mode, app, onEnd }) {
     const summary = summarize(done);
     const gatePass = !failed && isGatePass(summary);
     const reachedBar = failed ? (notes[Math.max(0, judge.first - 1)]?.bar ?? 0) + 1 : ex.bars;
+    const ms = Math.max(0, performance.now() - T0);
+    if (isSong) {
+      const passed = !failed && summary.accuracy >= 92;
+      const isBest = store.recordSongRun(ch.songId, { accuracy: summary.accuracy, bpm, streak: scorer.maxStreak, passed });
+      return onEnd({ song: true, summary, scorer, msgs: [], failed, gatePass, bpm, mode, reachedBar, bars: ex.bars, isBest, passed, ms });
+    }
     const chState = store.chapter(ch.id);
     if (failed) chState.furthest = Math.max(chState.furthest || 0, reachedBar);
-    const ms = Math.max(0, performance.now() - T0);
     const msgs = store.applyRun(ch.id, { mode, summary, gatePass, bpm, failed, streak: scorer.maxStreak, score: scorer.points, ms });
     const trouble = Object.entries(runTrouble).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
     const confusions = Object.entries(runConf).sort((a, b) => b[1] - a[1]).slice(0, 3);

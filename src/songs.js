@@ -1,0 +1,156 @@
+// Real songs (all public domain), written in a small text format, and the parser that turns them into
+// the same kind of exercise the generator makes, so they can be practised and played like any chapter.
+//
+// Format, one string per hand, tokens separated by spaces:
+//   C4q  F#4e  Bb3h.  En4q    pitch + length: w h q e s (whole ... sixteenth), "." = dotted, n = natural
+//   rq  re  rh.               rests
+//   R                         a rest that fills the whole bar
+//   [C3 E3 G3]h               a chord
+//   ~C4q                      tied on from the note before (held, not played again)
+//   |                         bar line (checked: it must fall where a bar ends)
+import { parseNote, KEYS } from './music.js';
+import { barStarts } from './notation.js';
+
+const LEN = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25 };
+const EPS = 1e-6;
+
+export const SONGS = [
+  {
+    id: 'hot-cross-buns', title: 'Hot Cross Buns', composer: 'Traditional (easy version)', chapter: 2, key: 'C', time: [4, 4], bpm: 70,
+    rh: 'E4q D4q C4h | E4q D4q C4h | C4q C4q D4q D4q | E4q D4q C4h',
+  },
+  {
+    id: 'mary', title: 'Mary Had a Little Lamb', composer: 'Traditional', chapter: 3, key: 'C', time: [4, 4], bpm: 80,
+    rh: 'E4q D4q C4q D4q | E4q E4q E4h | D4q D4q D4h | E4q G4q G4h | E4q D4q C4q D4q | E4q E4q E4q E4q | D4q D4q E4q D4q | C4w',
+  },
+  {
+    id: 'ode-easy', title: 'Ode to Joy (easy)', composer: 'Beethoven', chapter: 3, key: 'C', time: [4, 4], bpm: 80,
+    rh: 'E4q E4q F4q G4q | G4q F4q E4q D4q | C4q C4q D4q E4q | E4h D4h | E4q E4q F4q G4q | G4q F4q E4q D4q | C4q C4q D4q E4q | D4h C4h',
+  },
+  {
+    id: 'lightly-row', title: 'Lightly Row (Hänschen klein)', composer: 'Traditional', chapter: 3, key: 'C', time: [4, 4], bpm: 80,
+    rh: 'G4q E4q E4h | F4q D4q D4h | C4q D4q E4q F4q | G4q G4q G4h | G4q E4q E4h | F4q D4q D4h | C4q E4q G4q G4q | C4w | '
+      + 'D4q D4q D4q D4q | D4q E4q F4h | E4q E4q E4q E4q | E4q F4q G4h | G4q E4q E4h | F4q D4q D4h | C4q E4q G4q G4q | C4w',
+  },
+  {
+    id: 'twinkle', title: 'Twinkle, Twinkle, Little Star', composer: 'Traditional', chapter: 4, key: 'C', time: [4, 4], bpm: 80,
+    rh: 'C4q C4q G4q G4q | A4q A4q G4h | F4q F4q E4q E4q | D4q D4q C4h | G4q G4q F4q F4q | E4q E4q D4h | G4q G4q F4q F4q | E4q E4q D4h | '
+      + 'C4q C4q G4q G4q | A4q A4q G4h | F4q F4q E4q E4q | D4q D4q C4h',
+  },
+  {
+    id: 'frere-jacques', title: 'Frère Jacques', composer: 'Traditional', chapter: 9, key: 'C', time: [4, 4], bpm: 80,
+    rh: 'C4q D4q E4q C4q | C4q D4q E4q C4q | E4q F4q G4h | E4q F4q G4h | G4e A4e G4e F4e E4q C4q | G4e A4e G4e F4e E4q C4q | C4q rq C4h | C4q rq C4h',
+    lh: 'R | R | R | R | R | R | rq G3q rh | rq G3q rh',
+    note: 'The low G is in the left hand, on the bass staff.',
+  },
+  {
+    id: 'london-bridge', title: 'London Bridge', composer: 'Traditional', chapter: 11, key: 'C', time: [4, 4], bpm: 90,
+    rh: 'G4q. A4e G4q F4q | E4q F4q G4h | D4q E4q F4h | E4q F4q G4h | G4q. A4e G4q F4q | E4q F4q G4h | D4h G4h | E4q C4h.',
+  },
+  {
+    id: 'jingle-bells', title: 'Jingle Bells (chorus)', composer: 'James Lord Pierpont', chapter: 11, key: 'C', time: [4, 4], bpm: 100,
+    rh: 'E4q E4q E4h | E4q E4q E4h | E4q G4q C4q. D4e | E4w | F4q F4q F4q. F4e | F4q E4q E4q E4e E4e | E4q D4q D4q E4q | D4h G4h | '
+      + 'E4q E4q E4h | E4q E4q E4h | E4q G4q C4q. D4e | E4w | F4q F4q F4q. F4e | F4q E4q E4q E4e E4e | G4q G4q F4q D4q | C4w',
+  },
+  {
+    id: 'ode', title: 'Ode to Joy', composer: 'Beethoven', chapter: 11, key: 'C', time: [4, 4], bpm: 80,
+    rh: 'E4q E4q F4q G4q | G4q F4q E4q D4q | C4q C4q D4q E4q | E4q. D4e D4h | E4q E4q F4q G4q | G4q F4q E4q D4q | C4q C4q D4q E4q | D4q. C4e C4h | '
+      + 'D4q D4q E4q C4q | D4q E4e F4e E4q C4q | D4q E4e F4e E4q D4q | C4q D4q rh | E4q E4q F4q G4q | G4q F4q E4q D4q | C4q C4q D4q E4q | D4q. C4e C4h',
+    lh: 'R | R | R | R | R | R | R | R | R | R | R | rh G3h | R | R | R | R',
+    note: 'The dotted quarter and eighth ("E. D") is the real rhythm. The low G is in the left hand.',
+  },
+  {
+    id: 'twinkle-hands', title: 'Twinkle, Twinkle (both hands)', composer: 'Traditional', chapter: 16, key: 'C', time: [4, 4], bpm: 70,
+    rh: 'C4q C4q G4q G4q | A4q A4q G4h | F4q F4q E4q E4q | D4q D4q C4h | G4q G4q F4q F4q | E4q E4q D4h | G4q G4q F4q F4q | E4q E4q D4h | '
+      + 'C4q C4q G4q G4q | A4q A4q G4h | F4q F4q E4q E4q | D4q D4q C4h',
+    lh: 'C3w | F3h C3h | F3h C3h | G3h C3h | C3h F3h | C3h G3h | C3h F3h | C3h G3h | C3w | F3h C3h | F3h C3h | G3h C3h',
+  },
+  {
+    id: 'au-clair', title: 'Au clair de la lune', composer: 'Traditional', chapter: 14, key: 'C', time: [4, 4], bpm: 80,
+    rh: 'C4q C4q C4q D4q | E4h D4h | C4q E4q D4q D4q | C4w | C4q C4q C4q D4q | E4h D4h | C4q E4q D4q D4q | C4w | '
+      + 'D4q D4q D4q D4q | A3h A3h | D4q C4q B3q A3q | G3w | C4q C4q C4q D4q | E4h D4h | C4q E4q D4q D4q | C4w',
+    note: 'The middle part goes below middle C: ledger lines under the treble staff.',
+  },
+  {
+    id: 'minuet-g', title: 'Minuet in G', composer: 'Christian Petzold (once credited to J. S. Bach)', chapter: 19, key: 'G', time: [3, 4], bpm: 100,
+    rh: 'D5q G4e A4e B4e C5e | D5q G4q G4q | E5q C5e D5e E5e F#5e | G5q G4q G4q | C5q D5e C5e B4e A4e | B4q C5e B4e A4e G4e | F#4q G4e A4e B4e G4e | A4h. | '
+      + 'D5q G4e A4e B4e C5e | D5q G4q G4q | E5q C5e D5e E5e F#5e | G5q G4q G4q | C5q D5e C5e B4e A4e | B4q C5e B4e A4e G4e | A4q B4e A4e G4e F#4e | G4h.',
+    lh: 'G3h. | B3h. | C4h. | B3h. | A3h. | G3h. | D4h. | D3h. | G3h. | B3h. | C4h. | B3h. | A3h. | G3h. | D3h. | G2h.',
+    note: 'Left hand simplified to one long note per bar. G major: every F is F♯ (the key signature says so).',
+  },
+  {
+    id: 'fur-elise', title: 'Für Elise (opening)', composer: 'Beethoven', chapter: 29, key: 'Am', time: [3, 8], bpm: 50, pickup: 0.5,
+    rh: 'E5s D#5s | E5s D#5s E5s B4s D5s C5s | A4e rs C4s E4s A4s | B4e rs E4s G#4s B4s | C5e rs E4s E5s D#5s | '
+      + 'E5s D#5s E5s B4s D5s C5s | A4e rs C4s E4s A4s | B4e rs E4s C5s B4s | A4q.',
+    lh: 're | R | A2s E3s A3s rs re | E2s E3s G#3s rs re | A2s E3s A3s rs re | R | A2s E3s A3s rs re | E2s E3s G#3s rs re | A2s E3s A3s rs re',
+    note: '3/8 time: three eighths in a bar. It starts with a pickup (two sixteenths before the first full bar).',
+  },
+];
+
+/** Parse one hand into events [{beat, dur, rest, midi, spell, alter, clef, tie}], checking bar lines. */
+export function parseHand(src, clef, ex, starts) {
+  const toks = src.match(/\[[^\]]*\][^\s|]*|\||\S+/g) ?? [];
+  const events = [];
+  let beat = 0;
+  const barLen = b => { const i = starts.findLastIndex(s => s <= b + EPS); return (starts[i + 1] ?? ex.totalBeats ?? Infinity) - starts[i]; };
+  for (const t of toks) {
+    if (t === '|') {
+      if (!starts.some(s => Math.abs(s - beat) < EPS) && !(ex.pickup && Math.abs(beat - ex.pickup) < EPS)) throw new Error(`bar line at beat ${beat} is not at the end of a bar`);
+      continue;
+    }
+    if (t === 'R') { const d = barLen(beat); events.push({ beat, dur: d, rest: true, clef }); beat += d; continue; }
+    const m = /^(~?)(\[[^\]]+\]|r|[A-G][#bn]?-?\d)([whqes])(\.?)$/.exec(t);
+    if (!m) throw new Error(`can't read "${t}"`);
+    const dur = LEN[m[3]] * (m[4] ? 1.5 : 1);
+    if (m[2] === 'r') events.push({ beat, dur, rest: true, clef });
+    else {
+      const names = m[2].startsWith('[') ? m[2].slice(1, -1).trim().split(/\s+/) : [m[2]];
+      for (const n of names) {
+        const p = parseNote(n);
+        events.push({ beat, dur, rest: false, midi: p.midi, spell: p.dia, alter: p.alter, clef, ...(m[1] ? { tie: true } : {}) });
+      }
+    }
+    beat += dur;
+  }
+  return { events, beats: beat };
+}
+
+/**
+ * A song as an exercise. hands: 'both' | 'rh' | 'lh'. bpm: the tempo to play it at (default: the song's).
+ * Each bar's length is checked, so a typo in a song is caught by the tests, not by a player.
+ */
+export function parseSong(song, { hands = 'both', bpm = song.bpm } = {}) {
+  const time = song.time ?? [4, 4], beatsPerBar = (time[0] * 4) / time[1], pickup = song.pickup ?? 0;
+  const base = { song: song.id, title: song.title, bpm, key: KEYS[song.key] ?? 0, time, beatsPerBar, pickup, explicitRests: true };
+  // the length comes from the right hand (or the left if that's all there is)
+  const lenOf = src => parseHand(src, 'treble', { ...base, totalBeats: Infinity }, barStarts({ ...base, totalBeats: 1e4 })).beats;
+  const total = lenOf(song.rh ?? song.lh);
+  const ex = { ...base, totalBeats: total };
+  const full = (total - pickup) / beatsPerBar;
+  if (Math.abs(full - Math.round(full)) > EPS) throw new Error(`${song.id}: the last bar is not full (${total} beats)`);
+  const starts = barStarts(ex);
+  const parts = [];
+  if (song.rh && hands !== 'lh') parts.push(parseHand(song.rh, 'treble', ex, starts));
+  if (song.lh && hands !== 'rh') parts.push(parseHand(song.lh, 'bass', ex, starts));
+  for (const p of parts) if (Math.abs(p.beats - total) > EPS) throw new Error(`${song.id}: the hands have different lengths (${p.beats} and ${total} beats)`);
+  const barOf = b => starts.findLastIndex(s => s <= b + EPS);
+  // bar sums: every bar must be full (the pickup bar is as long as the pickup)
+  for (const p of parts) {
+    for (const e of p.events) {
+      const bar = barOf(e.beat);
+      if (e.beat + e.dur > starts[bar + 1] + EPS) throw new Error(`${song.id}: a note crosses the bar line at beat ${starts[bar + 1]} (use a tie)`);
+    }
+  }
+  const events = parts.flatMap(p => p.events)
+    .map(e => ({ ...e, bar: barOf(e.beat) }))
+    .sort((a, b) => a.beat - b.beat || (a.clef === b.clef ? 0 : a.clef === 'treble' ? -1 : 1) || (a.midi ?? 0) - (b.midi ?? 0));
+  const staff = parts.length === 2 ? 'grand' : parts[0].events[0]?.clef ?? 'treble';
+  return { ...ex, staff, bars: starts.length - 1, events, hasLh: !!song.lh, hasRh: !!song.rh };
+}
+
+/** A pseudo-chapter for a song, so the run and practice screens can use it. */
+export function songChapter(song, ex) {
+  const seen = new Map();
+  for (const e of ex.events) if (!e.rest) seen.set(`${e.clef}:${e.midi}`, { midi: e.midi, clef: e.clef });
+  return { song: true, songId: song.id, id: 'song:' + song.id, name: song.title, staff: ex.staff, items: [...seen.values()], tempos: [ex.bpm] };
+}

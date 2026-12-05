@@ -10,6 +10,9 @@ A rhythm game that teaches you to **read sheet music**, not to memorise songs. S
 - An on-screen keyboard that always shows what you play; the starting key and brand-new notes glow gold and fade as you learn them (can be turned off in Settings)
 - Endless Note drill: pick any notes you have been taught (they unlock with the lessons), no clock, stop whenever you like
 - Endless Practice: flowing music that never ends, from a chapter or from notes you pick, with a live pace (notes per minute) so you can read faster and faster
+- Songs: 13 public-domain pieces (Mary Had a Little Lamb to Minuet in G and Für Elise), each tagged with the chapter that teaches what it needs; practise them (the music waits) or play them slow, medium or full tempo, with both hands or one
+- Real notation: eighths and sixteenths with beams, dots, ties, chords, ♯ ♭ ♮ (lasting to the bar line), key and time signatures (3/4, 3/8 ...), pickups
+- The full road: 33 chapters planned from the first note to reading a real page (see GAME_PLAN.md), shown on the map under "Coming next"
 - Freshly generated music every run, on a scrolling staff with real notation
 - Timing judgement, grades, flow streak, Nerve and failing
 - Note drills

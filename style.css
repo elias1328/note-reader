@@ -213,3 +213,14 @@ main.stats { max-width: 1180px; }
 @media (prefers-reduced-motion: reduce) { .viz.road .pulse, .lvup { animation: none; } }
 
 .rec-new { color: var(--gold); font-weight: 700; margin-left: 4px; }
+
+/* songs and the chapters to come */
+.chapter.song .num { color: var(--accent); }
+.chapter.song.later { opacity: .8; }
+.coming { margin-top: 34px; }
+.coming h3 { margin: 18px 0 6px; color: var(--accent2); }
+.coming ol { margin: 0; padding-left: 34px; }
+.coming li { margin: 5px 0; color: var(--dim); } .coming li b { color: var(--text); }
+.guide { margin: 24px 0; background: var(--panel); padding: 14px 18px; border-radius: 10px; }
+.guide summary { cursor: pointer; font-weight: 700; }
+.guide li { margin: 6px 0; color: var(--dim); } .guide li b { color: var(--text); }

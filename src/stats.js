@@ -14,6 +14,7 @@ export function emptyState() {
     notes: {},              // itemKey -> {seen, recent:[0/1], rts:[ms], last: dayNumber}
     confusions: {},         // "written>played" -> count
     history: [],            // [{date, chapter, mode, bpm, accuracy, grade, passed, ...}]
+    songs: {},              // song id -> {plays, best, bestBpm, practiced, last} (songs never move chapters on)
     track: emptyTrack(),    // days, timing, keys, hours, records, achievements (track.js)
   };
 }
@@ -129,6 +130,24 @@ export class Store {
    * - a test-out run that is a gate pass completes the chapter at once
    * - 2 runs in a row below 75% move you back one tempo step
    */
+  song(id) { return (this.state.songs[id] ??= { plays: 0, best: null, bestBpm: 0, practiced: 0, last: null }); }
+  /** Read-only: a song's record, without creating one. */
+  songStats(id) { return this.state.songs[id] ?? { plays: 0, best: null, bestBpm: 0, practiced: 0, last: null }; }
+  /** A played song (scored) or a finished song practice. Returns true for a new best. */
+  recordSongRun(id, { accuracy = null, bpm = 0, practice = false, streak = null, passed = false }) {
+    const s = this.song(id), tr = this.state.track;
+    s.last = new Date().toISOString();
+    if (practice) { s.practiced++; trackActivity(tr, 'practices'); this.save(); return false; }
+    s.plays++;
+    trackActivity(tr, 'runs');
+    record(tr, 'bestStreak', streak);
+    const acc = accuracy == null ? null : Math.round(accuracy * 10) / 10;
+    const better = acc != null && (s.best == null || acc > s.best);
+    if (better) s.best = acc;
+    if (passed && bpm > s.bestBpm) s.bestBpm = bpm;
+    this.save();
+    return better;
+  }
   applyRun(chId, { mode, summary, gatePass, bpm, failed, streak = null, score = null, ms = null }) {
     const ch = CHAPTERS[chId], st = this.chapter(chId), msgs = [];
     const top = ch.tempos.length - 1;

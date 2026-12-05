@@ -394,3 +394,52 @@ test('endless practice: best pace over 20 notes', () => {
   assert.equal(Math.round(bestPace(t)), 120);
   assert.equal(bestPace([0, 1000, 2000]), null);
 });
+
+// ---- notation and songs ----
+import { engrave, playable, shape, barStarts } from '../src/notation.js';
+import { SONGS, parseSong } from '../src/songs.js';
+import { parseNote, spell, spelledName, keySigLetters } from '../src/music.js';
+
+test('notation: note values, dots and bars with a pickup', () => {
+  assert.deepEqual(shape(1.5), { base: 1, dots: 1 });
+  assert.deepEqual(shape(0.25), { base: 0.25, dots: 0 });
+  assert.deepEqual(shape(3), { base: 2, dots: 1 });
+  assert.deepEqual(barStarts({ beatsPerBar: 1.5, pickup: 0.5, totalBeats: 3.5 }), [0, 0.5, 2, 3.5]);
+  assert.equal(parseNote('Bb4').midi, 70);
+  assert.equal(spelledName(spell(70, -1).dia, -1), 'B♭4');
+  assert.equal(spelledName(spell(70, 0).dia, 1), 'A♯4');
+  assert.deepEqual(keySigLetters(1), [3]);   // G major: F sharp
+});
+
+test('notation: accidentals follow the key signature and last to the bar line', () => {
+  const song = { id: 't', key: 'G', time: [4, 4], rh: 'F#4q Fn4q F4q F#4q | F4w' };
+  const en = engrave(parseSong(song));
+  // F# is in the key (no sign); F natural needs ♮; the next F is still natural in that bar; back to F# needs ♯; new bar: F (natural) needs ♮
+  assert.deepEqual(en.notes.map(n => n.acc), [null, 'n', null, '#', 'n']);
+});
+
+test('notation: chords share a stem, eighths are beamed by the beat, ties join', () => {
+  const ex = parseSong({ id: 't', key: 'C', time: [4, 4], rh: '[C4 E4 G4]q C4e D4e E4e F4e rq | G4h ~G4h', lh: 'C3w | C3w' });
+  const en = engrave(ex);
+  const chord = en.groups.find(g => g.idx.length === 3);
+  assert.ok(chord && chord.up);
+  assert.equal(en.beams.length, 2);
+  assert.ok(en.beams.every(b => b.groups.length === 2));
+  assert.equal(en.ties.length, 1);
+  const p = playable(ex);
+  const g = p.filter(x => x.e.midi === 67 && x.e.beat >= 4);
+  assert.equal(g.length, 1);
+  assert.equal(g[0].dur, 4);                           // the tied G is one long note
+});
+
+test('songs: every song parses, every bar is full, both hands are the same length', () => {
+  for (const s of SONGS) {
+    const ex = parseSong(s);
+    assert.ok(ex.events.length > 0, s.id);
+    for (const hands of ['rh', 'lh']) if (s[hands]) assert.equal(parseSong(s, { hands }).totalBeats, ex.totalBeats, s.id);
+    for (const e of ex.events) assert.ok(e.rest || (e.midi >= 21 && e.midi <= 108), s.id);
+    assert.ok(typeof s.chapter === 'number' && s.title && s.composer, s.id);
+  }
+  assert.throws(() => parseSong({ id: 'bad', time: [4, 4], rh: 'C4q C4q C4q | C4w' }), /bar line/);
+  assert.throws(() => parseSong({ id: 'bad', time: [4, 4], rh: 'C4h C4h C4h' }), /crosses|last bar/);
+});

@@ -1,4 +1,5 @@
 // Generates fresh, musical exercises so the player can never memorise them.
+import { playable } from './notation.js';
 import { makeRng } from './rng.js';
 
 /**
@@ -102,7 +103,8 @@ function pickLandmarks(ch, notes, rng, weights, end = true) {
 /** Convert an exercise to timed notes for the judge (ms from beat 0). */
 export function toTimedNotes(ex) {
   const beatMs = 60000 / ex.bpm;
-  return ex.events.filter(e => !e.rest).map((e, i) => ({
-    id: i, t: e.beat * beatMs, durMs: e.dur * beatMs, midi: e.midi, clef: e.clef, bar: e.bar, hold: e.dur >= 2, event: e,
+  // tied notes are one key press, held for the whole tie
+  return playable(ex).map(({ e, dur }, i) => ({
+    id: i, t: e.beat * beatMs, durMs: dur * beatMs, midi: e.midi, clef: e.clef, bar: e.bar, hold: dur >= 2, event: e,
   }));
 }

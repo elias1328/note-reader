@@ -1,6 +1,6 @@
 // Overall progression: XP and levels, achievements and the road to sight-reading.
 // XP only comes from reading correctly and finishing steps, never from time spent (GAME_PLAN.md 10).
-import { CHAPTERS } from './chapters.js';
+import { CHAPTERS, PARTS, PLANNED } from './chapters.js';
 import { itemKey } from './music.js';
 import { dayRuns, dayKey } from './track.js';
 
@@ -115,7 +115,7 @@ export function levelFor(xp) {
 }
 
 // ---- road to sight-reading ----
-export const FUTURE = ['Hands together', 'Key signatures', 'Harmony', 'The real page'];
+export const FUTURE = PARTS.slice(1);   // the parts still being built (each a station on the road)
 /** 0..1 for one chapter: lesson, practice, then tempo steps and gate passes. */
 export function chapterProgress(ch, st) {
   if (st.done) return 1;
@@ -125,7 +125,7 @@ export function chapterProgress(ch, st) {
 }
 export function road(store) {
   const built = CHAPTERS.map(ch => ({ id: ch.id, name: ch.name, p: chapterProgress(ch, store.chapter(ch.id)), open: store.unlocked(ch.id) }));
-  const stations = built.length + FUTURE.length;
+  const stations = built.length + PLANNED.length;   // overall: every chapter, built or planned
   const overall = built.reduce((t, c) => t + c.p, 0) / stations;
   return { built, future: FUTURE, overall };
 }

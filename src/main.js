@@ -1,5 +1,6 @@
 // App shell: screens, navigation and keyboard/MIDI menu control.
-import { CHAPTERS, tempoFor, PRACTICE_PASS } from './chapters.js';
+import { CHAPTERS, tempoFor, PRACTICE_PASS, PLANNED, PARTS, chapterName } from './chapters.js';
+import { SONGS, parseSong, songChapter } from './songs.js';
 import { Store } from './stats.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
@@ -72,15 +73,113 @@ function map() {
     const focus = open && !st.done && !CHAPTERS.slice(0, ch.id).some(c => store.unlocked(c.id) && !store.chapter(c.id).done) ? ' data-focus' : '';
     return `<button class="chapter ${open ? '' : 'locked'}" data-ch="${ch.id}"${focus}><div class="num">${ch.id}</div><div><h3>${ch.name}</h3><p>${ch.goal}</p>${status}</div></button>`;
   }).join('');
-  show(`<header><h1>Note Reader</h1>${inputChip()}<span class="grow"></span>${levelChip()}<button class="secondary" id="tut">Tutorial</button><button class="secondary" id="free">Free play</button><button class="secondary" id="nd">Note drill</button><button class="secondary" id="stats">Stats</button><button class="secondary" id="settings">Settings</button></header>
-    <main class="map"><p class="intro">Each chapter has three steps: <b>1. Lesson</b> (what is new), <b>2. Practice</b> (the music waits for you) and <b>3. Play</b> (with the beat). The tutorial and free play are always here: use them as often as you like.</p>${cards}</main>${footer()}`);
+  show(`<header><h1>Note Reader</h1>${inputChip()}<span class="grow"></span>${levelChip()}<button class="secondary" id="tut">Tutorial</button><button class="secondary" id="free">Free play</button><button class="secondary" id="songs">Songs</button><button class="secondary" id="nd">Note drill</button><button class="secondary" id="stats">Stats</button><button class="secondary" id="settings">Settings</button></header>
+    <main class="map"><p class="intro">Each chapter has three steps: <b>1. Lesson</b> (what is new), <b>2. Practice</b> (the music waits for you) and <b>3. Play</b> (with the beat). The tutorial and free play are always here: use them as often as you like. Real music is under <b>Songs</b>.</p>${cards}${comingNext()}</main>${footer()}`);
   root.querySelectorAll('.chapter').forEach(b => (b.onclick = () => chapter(CHAPTERS[+b.dataset.ch])));
   root.querySelector('#tut').onclick = () => tutorial();
   root.querySelector('#free').onclick = () => freePlay();
   root.querySelector('#nd').onclick = () => drillSetup();
+  root.querySelector('#songs').onclick = () => songs();
   root.querySelector('#stats').onclick = stats;
   root.querySelector('#lvl').onclick = stats;
   root.querySelector('#settings').onclick = settings;
+}
+/** The chapters still to come, by part: the whole road from here to reading a real page. */
+function comingNext() {
+  const parts = PARTS.map((name, i) => ({ name, chs: PLANNED.filter(p => p.part === i) })).filter(p => p.chs.length);
+  return `<section class="coming"><h2>Coming next <small>being built: the road from here to reading a real page with both hands</small></h2>
+    ${parts.map(p => `<h3>${esc(p.name)}</h3><ol start="${p.chs[0].id}">${p.chs.map(c => `<li value="${c.id}"><b>${esc(c.name)}</b> <span>${esc(c.goal)}</span></li>`).join('')}</ol>`).join('')}
+    <p class="small">Each new chapter gets a lesson, practice and play like the ones above. Songs that need them can already be tried under <b>Songs</b>.</p></section>`;
+}
+
+// ---------- songs ----------
+const songReady = sg => sg.chapter <= 8 ? store.unlocked(sg.chapter) : CHAPTERS.every(c => store.chapter(c.id).done);
+function songs() {
+  const list = [...SONGS].sort((a, b) => a.chapter - b.chapter);
+  const cards = list.map(sg => {
+    const r = store.songStats(sg.id), ex = parseSong(sg);
+    const ready = songReady(sg), built = !!CHAPTERS[sg.chapter];
+    const need = `${ready ? '✓' : 'Needs'} chapter ${sg.chapter}: ${esc(chapterName(sg.chapter))}${built ? '' : ' (coming)'}`;
+    const meta = `${ex.time.join('/')} · ${ex.key ? keyName(sg.key) : sg.key === 'Am' ? 'A minor' : 'C major'} · ${ex.bars} bars · ${sg.bpm} BPM${sg.lh ? ' · both hands' : ''}`;
+    return `<button class="chapter song ${ready ? '' : 'later'}" data-song="${sg.id}"><div class="num">♪</div><div><h3>${esc(sg.title)}</h3><p>${esc(sg.composer)} · ${meta}</p>
+      <span class="badge ${ready ? 'done' : 'locked'}">${need}</span>${r.plays ? ` <span class="badge">best ${Math.round(r.best ?? 0)}%${r.bestBpm ? ` · passed at ${r.bestBpm} BPM` : ''} · ${r.plays} play${r.plays > 1 ? 's' : ''}</span>` : r.practiced ? ' <span class="badge">practised</span>' : ''}</div></button>`;
+  }).join('');
+  show(`<header><button class="secondary" id="back">← Chapters</button><h1>Songs</h1><span class="grow"></span>${inputChip()}</header>
+    <main class="map"><p class="intro">Real music, all of it public domain. Each song says which chapter teaches what it needs; you can try any of them, but the ones marked ✓ will feel right. <b>Practice</b> waits for every note; <b>Play</b> goes with the beat, slow, medium or full tempo. Songs never move your chapters on: they are for using what you learned.</p>
+    ${cards}
+    <details class="guide"><summary>How to read what songs use</summary>${NOTATION_GUIDE}</details></main>${footer()}`, { keys: { Escape: map } });
+  root.querySelector('#back').onclick = map;
+  root.querySelectorAll('[data-song]').forEach(b => (b.onclick = () => songPage(SONGS.find(x => x.id === b.dataset.song))));
+}
+const keyName = k => (k.endsWith('m') ? `${k.slice(0, -1).replace('b', '♭')} minor` : `${k.replace('b', '♭')} major`);
+const NOTATION_GUIDE = `<ul>
+  <li><b>Eighth notes</b> (♪) last half a beat. Two or four of them are joined by a beam. Count "1 and 2 and".</li>
+  <li><b>Sixteenths</b> have two beams: four in one beat.</li>
+  <li><b>A dot</b> adds half the note again: a dotted half lasts 3 beats, a dotted quarter 1½ (it is usually followed by an eighth).</li>
+  <li><b>A tie</b> (a curve joining two notes of the same pitch) makes one long note: play it once and hold it.</li>
+  <li><b>♯ ♭ ♮</b>: sharp (the black key to the right), flat (to the left), natural (back to the white key). They last until the bar line.</li>
+  <li><b>The key signature</b> (sharps or flats next to the clef) applies to every bar: in G major every F is F♯.</li>
+  <li><b>The time signature</b>: the top number is beats in a bar, the bottom one the note that gets the beat (4 = quarter, 8 = eighth).</li>
+  <li><b>A pickup</b> is a short first bar: the tune starts before beat 1.</li>
+  <li><b>Chords</b>: notes stacked on one stem are played together.</li></ul>`;
+
+function songPage(sg, hands = null, note = '') {
+  const r = store.songStats(sg.id);
+  hands ??= sg.rh ? 'both' : 'lh';
+  const ex = parseSong(sg, { hands });
+  const tempos = [['slow', Math.round(sg.bpm * 0.6)], ['medium', Math.round(sg.bpm * 0.8)], ['full', sg.bpm]];
+  const handBtn = (h, label) => `<button class="${hands === h ? '' : 'secondary'}" data-hands="${h}">${label}</button>`;
+  show(`<header><button class="secondary" id="back">← Songs</button><h1>${esc(sg.title)}</h1><span class="grow"></span>${inputChip()}</header>
+    <main class="chapterpage">
+      ${note ? `<div class="note">${note}</div>` : ''}
+      <p class="goal">${esc(sg.composer)} · ${ex.time.join('/')} · ${sg.key === 'C' ? 'C major' : keyName(sg.key)} · ${ex.bars} bars${songReady(sg) ? '' : ` · <b>uses chapter ${sg.chapter}: ${esc(chapterName(sg.chapter))}</b>`}</p>
+      ${sg.note ? `<p class="small">${esc(sg.note)}</p>` : ''}
+      <div class="stage preview"><canvas id="cv"></canvas></div>
+      ${sg.lh && sg.rh ? `<h2>Hands</h2><div class="row">${handBtn('both', 'Both hands')}${handBtn('rh', 'Right hand')}${handBtn('lh', 'Left hand')}</div>` : ''}
+      <div class="step"><h2><span class="n">1</span> Practice <small>the music waits for every note</small></h2>
+        <div class="row"><button id="practice" data-focus>Practice</button></div></div>
+      <div class="step"><h2><span class="n">2</span> Play <small>with the beat</small></h2>
+        <div class="row">${tempos.map(([k, b], i) => `<button id="t-${k}" class="${i === 1 ? '' : 'secondary'}">${k[0].toUpperCase() + k.slice(1)} · ${b} BPM</button>`).join('')}</div>
+        <p class="small">${r.plays ? `Best ${Math.round(r.best ?? 0)}%${r.bestBpm ? `, passed (92%+) at ${r.bestBpm} BPM` : ''}. ` : ''}Pass at full tempo with both hands: that is reading it for real.</p></div>
+    </main>${footer()}`, { keys: { Escape: songs } });
+  root.querySelector('#back').onclick = songs;
+  root.querySelectorAll('[data-hands]').forEach(b => (b.onclick = () => songPage(sg, b.dataset.hands)));
+  root.querySelector('#practice').onclick = () => songPractice(sg, hands);
+  tempos.forEach(([k, b]) => (root.querySelector('#t-' + k).onclick = () => songPlay(sg, hands, b)));
+  const v = new StaffView(root.querySelector('#cv'), ex.staff);
+  v.layout(ex); v.playX = v.panel + v.SP * 4.4;   // the time signature just clear of the clefs
+  v.frame(0, [], new Set(), performance.now(), []);
+}
+function songPractice(sg, hands) {
+  if (!ready()) return;
+  const ex = parseSong(sg, { hands, bpm: 60 }), ch = songChapter(sg, ex);
+  show('', { menu: false });
+  startPractice({ root, ch, app, ex, title: `${sg.title} · Practice`, onEnd: res => {
+    if (res.aborted) return songPage(sg, hands);
+    songPage(sg, hands, `Practice done: ${res.firstRight}/${res.total} right on the first try.${res.firstRight / res.total >= 0.9 ? ' Ready to play it with the beat.' : ''}`);
+  } });
+}
+function songPlay(sg, hands, bpm) {
+  if (!ready()) return;
+  const ex = parseSong(sg, { hands, bpm }), ch = songChapter(sg, ex);
+  show('', { menu: false });
+  startRun({ root, ch, mode: 'song', ex, app, onEnd: res => (res.aborted ? songPage(sg, hands) : songResults(sg, hands, res)) });
+}
+function songResults(sg, hands, r) {
+  const s = r.summary, acc = Math.round(s.accuracy);
+  show(`<main class="results ${r.failed ? 'failed' : ''}">
+      <div class="grade g${s.grade}">${s.grade}</div>
+      <p class="big">${esc(sg.title)} at ${r.bpm} BPM: ${acc}% · ${Math.round(s.pitchPct)}% correct notes, ${Math.round(s.onTimePct)}% on time.</p>
+      ${r.isBest ? '<div class="note">New best for this song!</div>' : ''}
+      ${r.passed && r.bpm >= sg.bpm && hands === 'both' ? '<div class="note">Full tempo, passed: you can read this song.</div>' : ''}
+      ${celebrate()}
+      <div class="row">
+        <button id="retry" data-focus>Again <small>R</small></button>
+        <button id="back" class="secondary">Song <small>Esc</small></button>
+      </div>
+    </main>${footer()}`, { keys: { r: () => songPlay(sg, hands, r.bpm), R: () => songPlay(sg, hands, r.bpm), Escape: () => songPage(sg, hands) } });
+  root.querySelector('#retry').onclick = () => songPlay(sg, hands, r.bpm);
+  root.querySelector('#back').onclick = () => songPage(sg, hands);
 }
 function levelChip() {
   const { lvl } = progress(store, { commit: false });

@@ -37,12 +37,47 @@ Teaching order:
 
 ---
 
-## 2. Curriculum: 11 chapters from zero to the end goal
+## 2. Curriculum: 33 chapters from zero to the end goal
 
-Each chapter ends in a **Gate Exam** (see §6). Every chapter after Chapter 2 mixes in about **30% material from earlier chapters**.
+Rhythm runs through everything: each chapter adds one small new thing. Every chapter has a **lesson**, a **practice** (the music waits) and **play** (with the beat, three tempo steps and a gate). Songs from the song library unlock along the way. The chapter list lives in `src/chapters.js` (`CHAPTERS` for built chapters, `PLANNED` for the rest).
 
-| Ch | Name | What's new | Range | Rhythms | Hands | Tempo (BPM) | Input |
-|---|---|---|---|---|---|---|---|
+| Part | Ch | Name | What's new |
+|---|---|---|---|
+| **1. First notes** (built) | 0 | Pulse | whole, half, quarter notes and rests; steady beat |
+| | 1–4 | Middle C → up to high C | treble C4–C5, steps then skips, right hand |
+| | 5–6 | Bass clef C D E → C to G | bass C3–G3, left hand |
+| | 7 | Both staves | hands alternate on the grand staff |
+| | 8 | Landmarks | C3, F3, C4, G4, C5 recognised instantly |
+| **2. Rhythm and range** | 9 | Eighth notes | beamed pairs, "1 and" |
+| | 10 | Three-four time | 3/4, dotted half |
+| | 11 | Dots and ties | dotted quarter + eighth, ties |
+| | 12 | High treble | to A5; landmark G5 |
+| | 13 | Low bass | F2–C4; landmark F2 |
+| | 14 | The middle ledger lines | A3/B3 in treble, D4/E4 in bass |
+| | 15 | Intervals as shapes | 2nds–5ths, position shifts |
+| **3. Two hands** | 16 | Hands together: long notes | LH whole/half notes under RH melody |
+| | 17 | Hands together: both moving | quarters in both hands, parallel and contrary motion |
+| **4. Keys and scales** | 18 | Sharps, flats and naturals | accidentals, they last the bar |
+| | 19 | G major | first key signature (F♯), scale |
+| | 20 | F major | B♭, scale |
+| | 21 | D major and B♭ major | two sharps / two flats, naming a key |
+| | 22 | A minor | relative minor, harmonic minor (G♯) |
+| | 23 | E minor and D minor | raised 7ths, major vs minor |
+| **5. Harmony and chords** | 24 | Two notes at once | harmonic 3rds, 5ths, 6ths |
+| | 25 | Major and minor triads | C F G Am Dm Em as shapes |
+| | 26 | Inversions and progressions | I–IV–V–I, close movement |
+| | 27 | Accompaniment patterns | broken chords, Alberti bass, waltz bass |
+| **6. The real page** | 28 | Sixteenths and syncopation | sixteenths, pickups, ties over the beat |
+| | 29 | 2/4, 6/8, 3/8 | compound time |
+| | 30 | More keys | up to 4 sharps/flats, major and minor |
+| | 31 | Markings | dynamics, slurs, staccato, repeats, endings |
+| | 32 | The real page | whole pieces, page turns, final paper exam |
+
+- **Chapters 0–17 work with one note at a time per hand** (microphone mode on iPad can cover them); **from chapter 24 on, a MIDI keyboard is needed** (chords).
+- Each chapter has **three tempo steps**; the gate is passed at the top step. **Testing out** is always possible.
+- **Songs** (public-domain melodies in easy arrangements) are tagged with the chapter they need. They are for enjoyment and transfer: replays never advance chapters (law 2).
+
+---|---|---|---|---|---|---|---|
 | 0 | **Pulse** | Rhythm only: any key counts | none | whole, half, quarter, quarter rest, 4/4 | either | 60 → 90 | mic or MIDI |
 | 1 | **Landmarks** | 5 landmark notes, flash-recognised | C3, F3, C4, G4, C5 | quarters | either | 50 → 70 | mic or MIDI |
 | 2 | **Middle C Steps** | Steps from C | C4–G4 | + rests | RH | 60 → 80 | mic or MIDI |

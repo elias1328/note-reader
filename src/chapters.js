@@ -71,3 +71,38 @@ export const WINDOWS = { perfect: 60, great: 110, good: 180 };
 
 /** Practice must reach this share of notes right on the first try to unlock Play. */
 export const PRACTICE_PASS = 0.85;
+
+/**
+ * The rest of the road to sight-reading (GAME_PLAN.md 2). Each becomes a playable chapter as it is built;
+ * until then the map shows it as coming, and songs that need it say so. Ids continue after CHAPTERS.
+ */
+export const PARTS = ['First notes', 'Rhythm and range', 'Two hands', 'Keys and scales', 'Harmony and chords', 'The real page'];
+export const PLANNED = [
+  [9, 1, 'Eighth notes', 'Two notes in one beat: count "1 and 2 and". Eighths are joined by a beam.'],
+  [10, 1, 'Three-four time', 'Three beats in a bar, the waltz. The dotted half note lasts a whole 3/4 bar.'],
+  [11, 1, 'Dots and ties', 'A dot adds half the note again: the dotted quarter and eighth. A tie joins two notes into one longer one.'],
+  [12, 1, 'High treble', 'Up to G5 and A5 above the staff. New landmark: G5, the space above the top line.'],
+  [13, 1, 'Low bass', 'Down to F2 and up to C4 in the bass clef. New landmark: F2, two spaces below the staff.'],
+  [14, 1, 'The middle ledger lines', 'A3 and B3 in the treble clef, D4 and E4 in the bass clef: the same keys written on the other staff.'],
+  [15, 1, 'Intervals as shapes', 'Read the gap, not the name: 2nds, 3rds, 4ths and 5ths, and moving the hand to a new position.'],
+  [16, 2, 'Hands together: long notes', 'The left hand holds whole and half notes while the right hand plays the melody.'],
+  [17, 2, 'Hands together: both moving', 'Both hands play quarter notes at once, in the same and in opposite directions.'],
+  [18, 3, 'Sharps, flats and naturals', 'The black keys: ♯ raises a note, ♭ lowers it, ♮ cancels. An accidental lasts until the bar line.'],
+  [19, 3, 'G major', 'The first key signature: every F is F♯. The G major scale, thumb under.'],
+  [20, 3, 'F major', 'One flat: every B is B♭. The F major scale.'],
+  [21, 3, 'D major and B♭ major', 'Two sharps and two flats, and how to name a key from its signature.'],
+  [22, 3, 'A minor', 'The relative minor of C: same notes, a darker home. The harmonic minor raises G to G♯.'],
+  [23, 3, 'E minor and D minor', 'More minor keys, with their raised 7ths (D♯ and C♯). Telling major from minor by ear and by eye.'],
+  [24, 4, 'Two notes at once', 'Harmonic 3rds, 5ths and 6ths in each hand: read them as shapes.'],
+  [25, 4, 'Major and minor triads', 'C, F, G, Am, Dm and Em: three notes stacked line-line-line or space-space-space.'],
+  [26, 4, 'Inversions and progressions', 'The same chord in three shapes, and the I–IV–V–I progression with close hand movement.'],
+  [27, 4, 'Accompaniment patterns', 'Broken chords, Alberti bass and the waltz bass (oom-pah-pah) under a melody.'],
+  [28, 5, 'Sixteenths and syncopation', 'Four notes in a beat, upbeats (pickup bars) and notes tied over the beat.'],
+  [29, 5, 'Two-four, six-eight and three-eight', 'Compound time: six eighths felt as two big beats.'],
+  [30, 5, 'More keys', 'A, E, E♭ and A♭ major; B, F♯, C and G minor: up to four sharps or flats.'],
+  [31, 5, 'Markings', 'Dynamics, slurs, staccato, repeats, first and second endings, D.C. al Fine.'],
+  [32, 5, 'The real page', 'Whole pieces at the marked tempo, with page turns. The final exam: a printed page you have never seen.'],
+].map(([id, part, name, goal]) => ({ id, part, name, goal }));
+/** Chapters 0–8 are part 0. */
+export const partOf = id => (id <= 8 ? 0 : PLANNED.find(p => p.id === id)?.part ?? 0);
+export const chapterName = id => CHAPTERS[id]?.name ?? PLANNED.find(p => p.id === id)?.name ?? `Chapter ${id}`;

@@ -224,3 +224,9 @@ main.stats { max-width: 1180px; }
 .guide { margin: 24px 0; background: var(--panel); padding: 14px 18px; border-radius: 10px; }
 .guide summary { cursor: pointer; font-weight: 700; }
 .guide li { margin: 6px 0; color: var(--dim); } .guide li b { color: var(--text); }
+.mine { margin-top: 30px; }
+.tracks { border-collapse: collapse; margin: 6px 0 12px; }
+.tracks td { padding: 6px 14px 6px 0; color: var(--dim); } .tracks td b { color: var(--text); }
+.midisetup select, .midisetup input { background: var(--panel); color: var(--text); border: 1px solid #3A4046; border-radius: 6px; padding: 6px 8px; font: inherit; }
+.midisetup input[type=number] { width: 80px; }
+.row.form label { display: flex; gap: 8px; align-items: center; color: var(--dim); }

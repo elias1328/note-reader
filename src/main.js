@@ -16,7 +16,8 @@ import { notePool, staffFor } from './notepool.js';
 import { INSTRUMENTS } from './instruments.js';
 import { progress } from './progress.js';
 import { statsHTML, wireTips } from './statsview.js';
-import { listSets, importSamples, loadSet, deleteSet } from './samples.js';
+import { listSets, importSamples, loadSet, deleteSet, listMidi, saveMidi, deleteMidi } from './samples.js';
+import { parseMidi, midiToSong, defaultOptions, noteTracks } from './midi.js';
 
 const root = document.getElementById('app');
 const app = { store: new Store(), input: new Input(), audio: new Audio(), menu: false, menuSince: 0 };
@@ -93,7 +94,7 @@ function comingNext() {
 }
 
 // ---------- songs ----------
-const songReady = sg => sg.chapter <= 8 ? store.unlocked(sg.chapter) : CHAPTERS.every(c => store.chapter(c.id).done);
+const songReady = sg => sg.chapter == null ? true : sg.chapter <= 8 ? store.unlocked(sg.chapter) : CHAPTERS.every(c => store.chapter(c.id).done);
 function songs() {
   const list = [...SONGS].sort((a, b) => a.chapter - b.chapter);
   const cards = list.map(sg => {
@@ -107,9 +108,92 @@ function songs() {
   show(`<header><button class="secondary" id="back">← Chapters</button><h1>Songs</h1><span class="grow"></span>${inputChip()}</header>
     <main class="map"><p class="intro">Real music, all of it public domain. Each song says which chapter teaches what it needs; you can try any of them, but the ones marked ✓ will feel right. <b>Practice</b> waits for every note; <b>Play</b> goes with the beat, slow, medium or full tempo. Songs never move your chapters on: they are for using what you learned.</p>
     ${cards}
+    <h2 class="mine">Your MIDI files <small>kept in this browser only, never uploaded</small></h2>
+    <div id="midilist"><p class="small">Loading…</p></div>
+    <div class="row"><button id="import" class="secondary">Import a MIDI file (.mid)</button><input type="file" id="midifile" accept=".mid,.midi,audio/midi,audio/x-midi" hidden></div>
     <details class="guide"><summary>How to read what songs use</summary>${NOTATION_GUIDE}</details></main>${footer()}`, { keys: { Escape: map } });
   root.querySelector('#back').onclick = map;
   root.querySelectorAll('[data-song]').forEach(b => (b.onclick = () => songPage(SONGS.find(x => x.id === b.dataset.song))));
+  const file = root.querySelector('#midifile');
+  root.querySelector('#import').onclick = () => file.click();
+  file.onchange = async () => {
+    const f = file.files[0];
+    if (!f) return;
+    const bytes = await f.arrayBuffer();
+    try {
+      const m = parseMidi(bytes);
+      if (!noteTracks(m).length) throw new Error('This MIDI file has no notes (drums are left out).');
+      const rec = { id: `${Date.now().toString(36)}`, name: f.name.replace(/\.midi?$/i, ''), bytes, opts: defaultOptions(m), added: new Date().toISOString() };
+      midiSetup(rec, true);
+    } catch (e) { alert(`Could not read ${f.name}: ${e.message}`); }
+  };
+  listMidi().then(recs => {
+    const box = root.querySelector('#midilist');
+    if (!box) return;
+    recs.sort((a, b) => (a.added < b.added ? 1 : -1));
+    box.innerHTML = recs.length ? recs.map(r => {
+      const st = store.songStats('midi:' + r.id);
+      return `<button class="chapter song" data-midi="${esc(r.id)}"><div class="num">♫</div><div><h3>${esc(r.name)}</h3><p>bars ${r.opts.from + 1}–${r.opts.from + r.opts.bars} · ${r.opts.bpm} BPM</p>${st.plays ? `<span class="badge">best ${Math.round(st.best ?? 0)}% · ${st.plays} play${st.plays > 1 ? 's' : ''}</span>` : ''}</div></button>`;
+    }).join('') : '<p class="small">None yet. Import a .mid file to practise and play any music you have as MIDI: it is turned into sheet music you read, like the songs above.</p>';
+    box.querySelectorAll('[data-midi]').forEach(b => (b.onclick = () => { const r = recs.find(x => x.id === b.dataset.midi); const sg = midiSong(r); if (sg) songPage(sg); }));
+  }).catch(() => { const box = root.querySelector('#midilist'); if (box) box.innerHTML = '<p class="small">This browser does not allow saving files here (private mode?).</p>'; });
+}
+
+// ---------- your MIDI files ----------
+function midiSong(rec) {
+  try { return { ...midiToSong(parseMidi(rec.bytes), rec.opts, { id: 'midi:' + rec.id, title: rec.name }), rec }; }
+  catch (e) { alert(e.message); return null; }
+}
+/** Choose which tracks are which hand, and which bars: the sheet music updates as you go. */
+function midiSetup(rec, isNew = false) {
+  const m = parseMidi(rec.bytes), tracks = noteTracks(m), o = rec.opts;
+  const total = defaultOptions(m).bars;
+  const sel = t => `<select data-track="${t.i}">${[['rh', 'Right hand'], ['lh', 'Left hand'], ['split', 'Both hands (split at middle C)'], ['off', 'Off']].map(([v, l]) => `<option value="${v}"${(o.hands[t.i] ?? 'off') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  show(`<header><button class="secondary" id="back">← Songs</button><h1>${isNew ? 'Import' : 'Import settings'}: ${esc(rec.name)}</h1><span class="grow"></span></header>
+    <main class="chapterpage midisetup">
+      <p class="small">The file stays in this browser. Choose what to read: real MIDI files often have many tracks and fast notes, so start with a few bars and one hand.</p>
+      <h2>Tracks</h2>
+      <table class="tracks">${tracks.map(t => `<tr><td><b>${esc(t.name)}</b></td><td>${t.count} notes</td><td>${noteLabel(t.lo)}–${noteLabel(t.hi)}</td><td>${sel(t)}</td></tr>`).join('')}</table>
+      <h2>Bars and tempo</h2>
+      <div class="row form">
+        <label>From bar <input type="number" id="from" min="1" max="${total}" value="${o.from + 1}"></label>
+        <label>Bars <input type="number" id="bars" min="1" max="${total}" value="${o.bars}"></label>
+        <label>Tempo <input type="number" id="bpm" min="20" max="240" value="${o.bpm}"> BPM</label>
+        <label>Shortest note <select id="grid"><option value="0.25"${o.grid === 0.25 ? ' selected' : ''}>sixteenth</option><option value="0.5"${o.grid === 0.5 ? ' selected' : ''}>eighth (simpler)</option></select></label>
+      </div>
+      <p class="small">The file has ${total} bars. Notes are lined up to the nearest ${o.grid === 0.5 ? 'eighth' : 'sixteenth'}; notes that overlap in one hand become chords.</p>
+      <div class="stage preview"><canvas id="cv"></canvas></div>
+      <p class="small" id="msg"></p>
+      <div class="row"><button id="save" data-focus>${isNew ? 'Save and open' : 'Save'}</button>${isNew ? '' : '<button id="del" class="secondary">Delete this file</button>'}</div>
+    </main>${footer()}`, { keys: { Escape: songs } });
+  const $ = id => root.querySelector('#' + id);
+  const read = () => {
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, Math.round(+v) || a));
+    o.from = clamp($('from').value, 1, total) - 1;
+    o.bars = clamp($('bars').value, 1, total - o.from);
+    o.bpm = clamp($('bpm').value, 20, 240);
+    o.grid = +$('grid').value;
+    root.querySelectorAll('[data-track]').forEach(s => (o.hands[s.dataset.track] = s.value));
+  };
+  const preview = () => {
+    read();
+    try {
+      const sg = midiToSong(m, o, { id: 'preview', title: rec.name }), ex = parseSong(sg);
+      const v = new StaffView($('cv'), ex.staff);
+      v.layout(ex); v.playX = v.panel + v.SP * 4.4; v.frame(0, [], new Set(), performance.now(), []);
+      $('msg').textContent = `${ex.events.filter(e => !e.rest).length} notes in ${ex.bars} bars${ex.staff === 'grand' ? ', both hands' : ex.staff === 'treble' ? ', right hand' : ', left hand'}.`;
+      $('save').disabled = false;
+    } catch (e) { $('msg').textContent = e.message; $('save').disabled = true; }
+  };
+  root.querySelectorAll('input, select').forEach(el => (el.onchange = preview));
+  preview();
+  $('back').onclick = songs;
+  $('save').onclick = async () => {
+    read();
+    try { await saveMidi(rec); } catch { alert('This browser would not save the file (private mode?). You can still play it now.'); }
+    const sg = midiSong(rec); if (sg) songPage(sg);
+  };
+  $('del')?.addEventListener('click', async () => { if (confirm(`Delete ${rec.name} from this browser?`)) { await deleteMidi(rec.id); songs(); } });
 }
 const keyName = k => (k.endsWith('m') ? `${k.slice(0, -1).replace('b', '♭')} minor` : `${k.replace('b', '♭')} major`);
 const NOTATION_GUIDE = `<ul>
@@ -134,6 +218,7 @@ function songPage(sg, hands = null, note = '') {
       ${note ? `<div class="note">${note}</div>` : ''}
       <p class="goal">${esc(sg.composer)} · ${ex.time.join('/')} · ${sg.key === 'C' ? 'C major' : keyName(sg.key)} · ${ex.bars} bars${songReady(sg) ? '' : ` · <b>uses chapter ${sg.chapter}: ${esc(chapterName(sg.chapter))}</b>`}</p>
       ${sg.note ? `<p class="small">${esc(sg.note)}</p>` : ''}
+      ${sg.rec ? '<div class="row"><button id="msetup" class="secondary">Tracks, bars and tempo</button></div>' : ''}
       <div class="stage preview"><canvas id="cv"></canvas></div>
       ${sg.lh && sg.rh ? `<h2>Hands</h2><div class="row">${handBtn('both', 'Both hands')}${handBtn('rh', 'Right hand')}${handBtn('lh', 'Left hand')}</div>` : ''}
       <div class="step"><h2><span class="n">1</span> Practice <small>the music waits for every note</small></h2>
@@ -145,6 +230,7 @@ function songPage(sg, hands = null, note = '') {
   root.querySelector('#back').onclick = songs;
   root.querySelectorAll('[data-hands]').forEach(b => (b.onclick = () => songPage(sg, b.dataset.hands)));
   root.querySelector('#practice').onclick = () => songPractice(sg, hands);
+  root.querySelector('#msetup')?.addEventListener('click', () => midiSetup(sg.rec));
   tempos.forEach(([k, b]) => (root.querySelector('#t-' + k).onclick = () => songPlay(sg, hands, b)));
   const v = new StaffView(root.querySelector('#cv'), ex.staff);
   v.layout(ex); v.playX = v.panel + v.SP * 4.4;   // the time signature just clear of the clefs

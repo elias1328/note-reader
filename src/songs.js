@@ -121,7 +121,7 @@ export function parseHand(src, clef, ex, starts) {
  */
 export function parseSong(song, { hands = 'both', bpm = song.bpm } = {}) {
   const time = song.time ?? [4, 4], beatsPerBar = (time[0] * 4) / time[1], pickup = song.pickup ?? 0;
-  const base = { song: song.id, title: song.title, bpm, key: KEYS[song.key] ?? 0, time, beatsPerBar, pickup, explicitRests: true };
+  const base = { song: song.id, title: song.title, bpm, key: song.fifths ?? KEYS[song.key] ?? 0, time, beatsPerBar, pickup, explicitRests: true };
   // the length comes from the right hand (or the left if that's all there is)
   const lenOf = src => parseHand(src, 'treble', { ...base, totalBeats: Infinity }, barStarts({ ...base, totalBeats: 1e4 })).beats;
   const total = lenOf(song.rh ?? song.lh);

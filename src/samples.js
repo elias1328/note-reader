@@ -7,21 +7,29 @@ const AUDIO_EXT = /\.(wav|ogg|oga|mp3|flac|m4a|aiff?)$/i;
 const MAX_SECONDS = 6;      // samples are trimmed (with a fade) to save memory
 const MAX_SAMPLES = 32;     // more than this: keep every 3rd semitone, the sampler fills the gaps
 
-// ---------- tiny IndexedDB wrapper ----------
+// ---------- tiny IndexedDB wrapper (your samples and your MIDI files: kept in this browser only) ----------
 function db() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('noteReader', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('samples', { keyPath: 'name' });
+    const r = indexedDB.open('noteReader', 2);
+    r.onupgradeneeded = () => {
+      if (!r.result.objectStoreNames.contains('samples')) r.result.createObjectStore('samples', { keyPath: 'name' });
+      if (!r.result.objectStoreNames.contains('midi')) r.result.createObjectStore('midi', { keyPath: 'id' });
+    };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
 }
-async function tx(mode, fn) {
+async function tx(mode, fn, store = 'samples') {
   const d = await db();
   return new Promise((res, rej) => {
-    const t = d.transaction('samples', mode), req = fn(t.objectStore('samples'));
+    const t = d.transaction(store, mode), req = fn(t.objectStore(store));
     t.oncomplete = () => res(req?.result); t.onerror = () => rej(t.error);
   });
 }
+// MIDI files: {id, name, bytes (ArrayBuffer), opts (import settings), added}
+export const listMidi = () => tx('readonly', s => s.getAll(), 'midi');
+export const getMidi = id => tx('readonly', s => s.get(id), 'midi');
+export const saveMidi = rec => tx('readwrite', s => s.put(rec), 'midi');
+export const deleteMidi = id => tx('readwrite', s => s.delete(id), 'midi');
 export const listSets = () => tx('readonly', s => s.getAllKeys());
 export const deleteSet = name => tx('readwrite', s => s.delete(name));
 const saveSet = set => tx('readwrite', s => s.put(set));

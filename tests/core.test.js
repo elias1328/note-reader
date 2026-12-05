@@ -443,3 +443,64 @@ test('songs: every song parses, every bar is full, both hands are the same lengt
   assert.throws(() => parseSong({ id: 'bad', time: [4, 4], rh: 'C4q C4q C4q | C4w' }), /bar line/);
   assert.throws(() => parseSong({ id: 'bad', time: [4, 4], rh: 'C4h C4h C4h' }), /crosses|last bar/);
 });
+
+// ---- MIDI import ----
+import { parseMidi, midiToSong, defaultOptions, splitDur, noteTracks } from '../src/midi.js';
+
+/** A tiny MIDI file writer for the tests. tracks: [[{t, midi, len, ch?}]] in ticks; meta: tempo (us), time [n, d], key [sf, mi]. */
+function makeMidi(tracks, { ppq = 480, tempo = 500000, time = [4, 4], key = [0, 0] } = {}) {
+  const vlq = v => { const o = [v & 0x7f]; while ((v >>= 7)) o.unshift((v & 0x7f) | 0x80); return o; };
+  const u32 = v => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
+  const chunk = (id, data) => [...id].map(c => c.charCodeAt(0)).concat(u32(data.length), data);
+  const trk = (notes, first) => {
+    const ev = [];
+    if (first) ev.push({ t: 0, d: [0xff, 0x51, 3, (tempo >> 16) & 255, (tempo >> 8) & 255, tempo & 255] },
+      { t: 0, d: [0xff, 0x58, 4, time[0], Math.log2(time[1]), 24, 8] }, { t: 0, d: [0xff, 0x59, 2, key[0] & 255, key[1]] });
+    for (const n of notes) { ev.push({ t: n.t, d: [0x90 | (n.ch ?? 0), n.midi, 90] }, { t: n.t + n.len, d: [0x80 | (n.ch ?? 0), n.midi, 0] }); }
+    ev.sort((a, b) => a.t - b.t || (a.d[0] & 0xf0) - (b.d[0] & 0xf0));   // note-offs before note-ons at the same tick
+    let last = 0; const data = [];
+    for (const e of ev) { data.push(...vlq(e.t - last), ...e.d); last = e.t; }
+    data.push(0, 0xff, 0x2f, 0);
+    return chunk('MTrk', data);
+  };
+  const head = chunk('MThd', [0, 1, 0, tracks.length, ppq >> 8, ppq & 255]);
+  return new Uint8Array([...head, ...tracks.flatMap((t, i) => trk(t, i === 0))]);
+}
+
+test('midi: reads notes, tempo, time and key; splits lengths into written values', () => {
+  const Q = 480;
+  const rh = [{ t: 0, midi: 67, len: Q }, { t: Q, midi: 66, len: Q / 2 }, { t: Q * 1.5, midi: 64, len: Q / 2 }, { t: Q * 2, midi: 62, len: Q * 3 }];
+  const lh = [{ t: 0, midi: 43, len: Q * 4 }, { t: Q * 4, midi: 47, len: Q }, { t: Q * 4, midi: 50, len: Q }, { t: 0, midi: 36, len: Q, ch: 9 }];
+  const m = parseMidi(makeMidi([rh, lh], { tempo: 600000, key: [1, 0] }));
+  assert.equal(m.ppq, 480);
+  assert.equal(m.tracks[0].notes.length, 4);
+  assert.equal(noteTracks(m).length, 2);
+  const o = defaultOptions(m);
+  assert.equal(o.bpm, 100);
+  assert.equal(o.bars, 2);
+  assert.equal(o.hands[0], 'rh'); assert.equal(o.hands[1], 'lh');
+  const song = midiToSong(m, o, { id: 't' });
+  assert.equal(song.key, 'G');
+  // the D lasts 3 beats from beat 2: half the bar left is 2 beats, then tied over the bar line
+  assert.equal(song.rh, 'G4q F#4e E4e D4h | ~D4q rq rh');
+  assert.equal(song.lh, 'G2w | [B2 D3]q rq rh');   // the drum note (channel 10) is left out
+  const ex = parseSong(song);
+  assert.equal(ex.bars, 2);
+  assert.equal(playable(ex).find(p => p.e.midi === 62).dur, 3);   // tie: one key press, 3 beats
+  assert.deepEqual(splitDur(0.5, 3.5), [0.5, 1, 2]);   // beat 3 stays visible
+  assert.deepEqual(splitDur(0, 3, 3), [3]);
+  assert.deepEqual(splitDur(0, 1.25), [1, 0.25]);
+});
+
+test('midi: one track is split at middle C; bars can be chosen', () => {
+  const Q = 480;
+  const m = parseMidi(makeMidi([[{ t: 0, midi: 72, len: Q }, { t: 0, midi: 48, len: Q }, { t: Q * 4, midi: 74, len: Q * 4 }]]));
+  const o = defaultOptions(m);
+  assert.equal(o.hands[0], 'split');
+  const s = midiToSong(m, o);
+  assert.ok(s.rh.startsWith('C5q') && s.lh.startsWith('C3q'));
+  const later = midiToSong(m, { ...o, from: 1, bars: 1 });
+  assert.equal(later.rh, 'D5w');
+  assert.equal(later.lh, undefined);
+  assert.throws(() => parseMidi(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])), /not a MIDI/);
+});

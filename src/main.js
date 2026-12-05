@@ -1,5 +1,5 @@
 // App shell: screens, navigation and keyboard/MIDI menu control.
-import { CHAPTERS, tempoFor, PRACTICE_PASS, PLANNED, PARTS, PART_ABOUT, partOf, chapterName } from './chapters.js';
+import { CHAPTERS, tempoFor, PRACTICE_PASS, STEP_UP, PLANNED, PARTS, PART_ABOUT, partOf, chapterName } from './chapters.js';
 import { SONGS, parseSong, songChapter } from './songs.js';
 import { Store } from './stats.js';
 import { Input } from './input.js';
@@ -340,7 +340,7 @@ function chapter(ch, note = '') {
           <button id="push" class="secondary">Push me · ${mk('push')} BPM <small>can fail</small></button>
         </div>
         <div class="row form"><label>Your tempo <input type="number" id="cbpm" min="30" max="200" value="${S.chapterBpm?.[ch.id] ?? mk('push') + 10}"> BPM</label><button id="custom" class="secondary">Play at your tempo</button></div>
-        <p class="small">Your tempo: any speed from 30 to 200. At or above ${mk('stretch')} BPM it counts like Stretch, slower like Comfortable. Stretch or Push at grade A (92%+) raises your tempo step. At the top step, 3 gate passes in a row (95% correct notes, 90% on time) complete the chapter. Comfortable never levels up.</p>`
+        <p class="small">Your tempo: any speed from 30 to 200. At or above ${mk('stretch')} BPM it counts like Stretch, slower like Comfortable. Stretch or Push at 88% or better raises your tempo step. At the top step, 3 gate passes (95% correct notes, 90% on time) complete the chapter; they add up, and a weaker run never takes one away. Comfortable never levels up.</p>`
         : `<p class="small">Unlocks after the ${hasPractice ? 'practice' : 'lesson'}.</p>`}</div>
       ${songsFor(ch.id).length ? `<div class="${stepCls(false, st.done)} songstep"><h2><span class="n">♪</span> Your song <small>a real piece that uses what this chapter teaches</small></h2>
         <div class="row">${songsFor(ch.id).map(sg => `<button class="${st.done ? '' : 'secondary'}" data-song="${sg.id}">${esc(sg.title)} <small>${esc(sg.composer)}</small></button>`).join('')}</div>
@@ -531,6 +531,7 @@ function results(ch, r) {
   const troubleItems = r.trouble.map(k => { const [clef, name] = k.split(':'); return { clef, midi: fromName(name) }; });
   const conf = r.confusions.map(([k, n]) => { const [w, p] = k.split('>'); return `<li>You played <b>${p}</b> when <b>${w}</b> was written (${n}×)</li>`; }).join('');
   const reward = r.msgs.some(m => m.startsWith('Chapter complete') || m.startsWith('Test-out passed')) ? songsFor(ch.id) : [];   // finishing a chapter earns its song
+  const stuck = stuckHelp(ch, r);
   const rec = troubleItems.length ? `Flash drill: your ${troubleItems.length} trouble note${troubleItems.length > 1 ? 's' : ''} (1 min)` : r.failed ? 'Try again: new music' : 'Next run: new music';
   show(`<main class="results ${r.failed ? 'failed' : ''}">
       <div class="grade g${r.failed ? 'F' : s.grade}">${r.failed ? 'Failed' : s.grade}</div>
@@ -539,6 +540,7 @@ function results(ch, r) {
       ${r.msgs.map(m => `<div class="note">${esc(m)}</div>`).join('')}
       ${reward.length ? `<div class="reward"><h2>♪ You have earned a song</h2><p>Everything you need for ${reward.length > 1 ? 'these pieces' : 'this piece'} is in your hands now. Play some real music:</p>
         <div class="row">${reward.map((sg, i) => `<button data-song="${sg.id}"${i ? ' class="secondary"' : ''}>${esc(sg.title)} <small>${esc(sg.composer)}</small></button>`).join('')}</div></div>` : ''}
+      ${stuck ? stuck.html : ''}
       ${celebrate()}
       ${troubleItems.length ? '<h2>Trouble notes</h2><div class="stage mini"><canvas id="cv"></canvas></div>' : ch.rhythmOnly ? '' : '<p>No trouble notes this run.</p>'}
       ${conf ? `<ul class="conf">${conf}</ul>` : ''}
@@ -559,6 +561,49 @@ function results(ch, r) {
   root.querySelector('#retry').onclick = () => run(ch, r.mode, r.bpm);
   root.querySelector('#back').onclick = () => chapter(ch);
   root.querySelectorAll('[data-song]').forEach(b => (b.onclick = () => songPage(SONGS.find(x => x.id === b.dataset.song))));
+  stuck?.wire();
+}
+
+/**
+ * Several runs in a row with no progress (no step up, no gate pass): say what is holding you back,
+ * from the last few runs, and offer the way round it. Null when you are not stuck.
+ */
+function stuckHelp(ch, r) {
+  const st = store.chapter(ch.id);
+  if (typeof ch.id !== 'number' || st.done || r.mode === 'testout' || (st.stuck || 0) < 3) return null;
+  const runs = store.state.history.filter(h => h.chapter === ch.id && h.mode !== 'testout' && !h.failed).slice(-4);
+  if (!runs.length) return null;
+  const avg = k => runs.reduce((t, h) => t + (h[k] ?? 0), 0) / runs.length;
+  const pitch = avg('pitch'), onTime = avg('onTime'), offset = avg('offset');
+  const top = st.step === ch.tempos.length - 1, need = top ? 'a gate pass needs 95% correct notes and 90% on time' : `a step up needs ${STEP_UP}%`;
+  const lower = st.step > 0 ? ch.tempos[st.step - 1] : null, slow = Math.max(30, ch.tempos[st.step] - 15);
+  const eighths = ch.cells?.some(c => c.some(d => d > 0 && d < 1));
+  let why, tip;
+  if (pitch < 95) {
+    why = `<b>Missed or wrong notes</b> are what's holding you back: ${Math.round(pitch)}% right over your last runs.`;
+    tip = 'Speed comes from reading, so slow down: Practice waits for every note. Get the notes sure there, then come back to the beat.';
+  } else if (Math.abs(offset) >= 40) {
+    why = `Your notes are right (${Math.round(pitch)}%), but you play <b>${Math.round(Math.abs(offset))} ms ${offset > 0 ? 'late' : 'early'}</b> nearly every time.`;
+    tip = `If you feel right on the click, your keyboard or computer has some delay. Settings → timing offset: move it about ${Math.round(Math.abs(offset) / 5) * 5} ms ${offset > 0 ? 'up' : 'down'} (it is ${S.latencyMs || 0} ms now). If you hear that you are ${offset > 0 ? 'behind' : 'ahead of'} the click, play along a few slower runs instead.`;
+  } else {
+    why = `Your notes are right (${Math.round(pitch)}%), but the <b>timing is uneven</b>: ${Math.round(onTime)}% on time.`;
+    tip = `${eighths ? 'Count "1 and 2 and" out loud and keep the eighths even, like a ticking clock. ' : 'Count out loud with the clicks. '}A few runs a little slower let the beat settle in your hands.`;
+  }
+  const btn = (id, label, primary = false) => `<button id="${id}" class="${primary ? '' : 'secondary'}">${label}</button>`;
+  const html = `<div class="stuck"><h2>Stuck? Here's what's going on</h2>
+      <p>${runs.length} runs without moving on (${need}). ${why}</p><p>${tip}</p>
+      <div class="row">${pitch < 95 ? btn('st-practice', 'Practice · no clock', true) : btn('st-slow', `Warm up at ${slow} BPM <small>doesn't count</small>`, true)}
+        ${lower ? btn('st-down', `Go back to ${lower} BPM <small>you keep your gate passes</small>`) : ''}
+        ${pitch >= 95 && Math.abs(offset) >= 40 ? btn('st-settings', 'Timing offset') : ''}
+        ${pitch >= 95 ? btn('st-practice', 'Practice · no clock') : ''}</div></div>`;
+  const wire = () => {
+    const on = (id, f) => { const b = root.querySelector('#' + id); if (b) b.onclick = f; };
+    on('st-practice', () => practice(ch));
+    on('st-slow', () => run(ch, 'custom', slow));   // below the step's tempo: counts like Comfortable
+    on('st-down', () => { st.step--; st.stuck = 0; store.save(); chapter(ch); });
+    on('st-settings', settings);
+  };
+  return { html, wire };
 }
 
 function drillResults(ch, r, nav = null) {

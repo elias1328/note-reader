@@ -1,6 +1,6 @@
 // Progress + per-note statistics, saved in the browser (localStorage).
 // Storage is injectable so the logic can be tested in Node.
-import { CHAPTERS, CURRICULUM_VERSION, PRACTICE_PASS } from './chapters.js';
+import { CHAPTERS, CURRICULUM_VERSION, PRACTICE_PASS, STEP_UP } from './chapters.js';
 import { emptyTrack, trackNote, trackTiming, trackKey, trackActivity, record, backfill } from './track.js';
 
 const KEY = 'noteReader.v1';
@@ -125,8 +125,9 @@ export class Store {
   /**
    * Apply a finished run to chapter progress. Returns a list of messages for the results screen.
    * Rules (GAME_PLAN.md 6, simplified for Phase 1):
-   * - grade A or better at the current tempo step (not "comfortable") moves you up a step
-   * - at the top step, 3 gate passes in a row (>=95% pitch, >=90% on time) complete the chapter
+   * - 88% or better at the current tempo step (not "comfortable") moves you up a step
+   * - at the top step, 3 gate passes (>=95% pitch, >=90% on time) complete the chapter; they add up, a weaker run costs nothing
+   * - runs that make no progress are counted (st.stuck), so the results screen can offer help
    * - a test-out run that is a gate pass completes the chapter at once
    * - 2 runs in a row below 75% move you back one tempo step
    */
@@ -172,27 +173,30 @@ export class Store {
       else if (!st.done) msgs.push('Test-out not passed. Needed: 95% correct notes and 90% on time.');
       this.save(); return msgs;
     }
+    const stepUp = !failed && summary.accuracy >= STEP_UP;
+    let progressed = false;
     if (summary.accuracy < 75 && !failed) {
       st.lowRuns++;
       if (st.lowRuns >= 2 && st.step > 0) { st.step--; st.lowRuns = 0; msgs.push(`Two tough runs in a row: tempo lowered to ${ch.tempos[st.step]} BPM. Slow and clean builds speed fastest.`); }
     } else st.lowRuns = 0;
 
-    if (mode !== 'comfortable' && passed) {
-      if (st.step < top) { st.step++; msgs.push(`Tempo step up! Next runs: ${ch.tempos[st.step]} BPM.`); }
+    if (mode !== 'comfortable' && stepUp) {
+      if (st.step < top) { st.step++; progressed = true; msgs.push(`Tempo step up! Next runs: ${ch.tempos[st.step]} BPM.`); }
       else if (!st.done) {
         if (gatePass) {
-          st.topPasses++;
+          st.topPasses++; progressed = true;
           if (st.topPasses >= 3) { st.done = true; msgs.push(`Chapter complete! ${CHAPTERS[chId + 1] ? CHAPTERS[chId + 1].name + ' is unlocked.' : ''}`); }
           else msgs.push(`Gate pass ${st.topPasses}/3 at top tempo.`);
-        } else { st.topPasses = 0; msgs.push('Good run, but the gate needs 95% correct and 90% on time (3 in a row).'); }
+        } else msgs.push(`Good run, but not a gate pass: that needs 95% correct notes and 90% on time. You keep your ${st.topPasses}/3.`);
       }
-    } else if (st.step === top && !st.done && mode !== 'comfortable') st.topPasses = 0;
+    }
+    if (mode !== 'comfortable' && !st.done) st.stuck = progressed ? 0 : (st.stuck || 0) + 1;
     this.save();
     return msgs;
   }
 }
 
-function emptyChapter() { return { step: 0, topPasses: 0, done: false, lowRuns: 0, best: null, lessonDone: false, practiceDone: false, furthest: 0 }; }
+function emptyChapter() { return { step: 0, topPasses: 0, done: false, lowRuns: 0, best: null, lessonDone: false, practiceDone: false, furthest: 0, stuck: 0 }; }
 function emptyChapters() { return Object.fromEntries(CHAPTERS.map(c => [c.id, emptyChapter()])); }
 const today = () => Math.floor(Date.now() / 86400000);
 function merge(base, saved) {

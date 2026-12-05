@@ -255,3 +255,7 @@ main.stats { max-width: 1180px; }
 .part.finished .pdone { color: var(--good, #6FCF97); }
 .part.ahead > summary { opacity: .75; }
 .part .pabout { color: var(--dim); margin: 10px 4px 4px; }
+
+/* the stuck helper on the results screen */
+.stuck { background: #2a2418; border-left: 4px solid var(--gold); padding: 6px 16px 12px; border-radius: 8px; margin: 16px 0; text-align: left; }
+.stuck h2 { margin: 10px 0 6px; color: var(--gold); }

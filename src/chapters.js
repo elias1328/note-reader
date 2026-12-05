@@ -293,6 +293,8 @@ export const WINDOWS = { perfect: 60, great: 110, good: 180 };
 
 /** Practice must reach this share of notes right on the first try to unlock Play. */
 export const PRACTICE_PASS = 0.85;
+/** A run at the current tempo step (Stretch or harder) with this accuracy moves you up a step. */
+export const STEP_UP = 88;
 
 /**
  * The rest of the road to sight-reading (GAME_PLAN.md 2). Each becomes a playable chapter as it is built;

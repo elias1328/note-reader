@@ -35,7 +35,8 @@ export function startPractice({ root, ch, app, onEnd, bars = 4, endless = false,
   const { store, input } = app;
   const S = store.state.settings;
   const weightsNow = () => Object.fromEntries(ch.items.map((it, i) => [i, store.weakness(itemKey(it.midi, it.clef))]));
-  const gen = from => generate(ch, { seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, bpm: 60, weights: weightsNow(), bars: endless ? CHUNK : bars, open: endless, from });
+  const variant = ch.variants ? Math.floor(Math.random() * ch.variants.length) : null;   // endless: one key for the whole session
+  const gen = from => generate(ch, { seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, bpm: 60, weights: weightsNow(), bars: endless ? CHUNK : bars, open: endless, from, variant });
   let ex = given ?? gen();
   if (endless) ex = appendEx(ex, gen(lastPitch(ex)));
   let notes = noteList(ex);

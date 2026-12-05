@@ -4,7 +4,11 @@
 import { fromName, parseNote } from './music.js';
 
 // a black key keeps the spelling it is taught with (F♯4 or B♭4), so it is written that way
-const item = (clef, name) => { const p = parseNote(name); return { clef, midi: p.midi, ...(p.alter ? { spell: p.dia, alter: p.alter } : {}) }; };
+// 'G#4>' marks a leading note (the raised 7th of a minor key): melodies resolve it up to home
+const item = (clef, name) => {
+  const lead = name.endsWith('>'), p = parseNote(name.replace('>', ''));
+  return { clef, midi: p.midi, ...(p.alter ? { spell: p.dia, alter: p.alter } : {}), ...(lead ? { lead: true } : {}) };
+};
 const T = n => item('treble', n), B = n => item('bass', n);
 
 const EASY = [[4], [2, 2], [2, 1, 1], [1, 1, 2], [1, 1, 1, 1], [2, -2], [1, 1, -2], [1, 1, 1, -1]];
@@ -13,6 +17,18 @@ const OCTAVE = ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'];
 // eighths: in pairs on the beat (count "1 and"), now and then an eighth rest on the "and"
 const EIGHTHS = [[1, 1, 0.5, 0.5, 1], [0.5, 0.5, 1, 1, 1], [1, 0.5, 0.5, 1, 1], [0.5, 0.5, 0.5, 0.5, 1, 1], [1, 1, 1, 0.5, 0.5],
   [2, 0.5, 0.5, 1], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1], [1, 1, 2], [1, 0.5, -0.5, 2], [0.5, 0.5, 1, 0.5, 0.5, 1]];
+
+/**
+ * A chapter in two keys: each piece is in one of them (its own notes, key signature and home);
+ * the chapter's items are all the notes of both, for stats and the note drill.
+ */
+function twoKeys(...keys) {
+  const variants = keys.map(k => ({ key: k.key, items: [...k.treble.map(T), ...k.bass.map(B)], home: { treble: fromName(k.home[0]), bass: fromName(k.home[1]) } }));
+  const items = [];
+  for (const v of variants) for (const it of v.items) if (!items.some(u => u.midi === it.midi && u.clef === it.clef)) items.push(it);
+  items.sort((a, b) => (a.clef === b.clef ? a.midi - b.midi : a.clef === 'treble' ? -1 : 1));
+  return { variants, items, key: variants[0].key, home: variants[0].home };
+}
 
 export const CURRICULUM_VERSION = 2;
 
@@ -138,6 +154,31 @@ export const CHAPTERS = [
     goal: 'One flat, on the B line: every B is B♭. Music in F major comes home to F.',
     items: [...['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'Bb4', 'C5'].map(T), ...['F2', 'G2', 'A2', 'Bb2', 'C3', 'D3', 'E3', 'F3'].map(B)],
     newNotes: ['Bb4', 'Bb2'], home: { treble: fromName('F4'), bass: fromName('F2') },
+    maxLeap: 2, cells: [...EASY, ...EIGHTHS.slice(0, 4)], cadences: CADENCE, lhCells: [[4], [2, 2], [2, 2]], lhLeap: 4,
+  },
+  {
+    id: 21, name: 'D major and B♭ major', mode: 'together', staff: 'grand', tempos: [50, 60, 70], bars: 8, hand: 'both',
+    goal: 'Two sharps (F♯ and C♯) is D major; two flats (B♭ and E♭) is B♭ major. Each piece is in one of them: read the key signature first.',
+    ...twoKeys(
+      { key: 2, treble: ['D4', 'E4', 'F#4', 'G4', 'A4', 'B4', 'C#5', 'D5'], bass: ['A2', 'B2', 'C#3', 'D3', 'E3', 'F#3', 'G3', 'A3'], home: ['D4', 'D3'] },
+      { key: -2, treble: ['D4', 'Eb4', 'F4', 'G4', 'A4', 'Bb4', 'C5', 'D5'], bass: ['Bb2', 'C3', 'D3', 'Eb3', 'F3', 'G3', 'A3', 'Bb3'], home: ['Bb4', 'Bb2'] }),
+    newNotes: ['C#5', 'C#3', 'Eb4', 'Eb3'],
+    maxLeap: 2, cells: [...EASY, ...EIGHTHS.slice(0, 4)], cadences: CADENCE, lhCells: [[4], [2, 2], [2, 2]], lhLeap: 4,
+  },
+  {
+    id: 22, name: 'A minor', mode: 'together', staff: 'grand', tempos: [50, 60, 70], bars: 8, hand: 'both', key: 0,
+    goal: 'The relative minor of C major: the same key signature (none), but home is A. The raised 7th, G♯, pulls up to A.',
+    items: [...['E4', 'F4', 'G4', 'G#4>', 'A4', 'B4', 'C5', 'D5', 'E5'].map(T), ...['A2', 'B2', 'C3', 'D3', 'E3', 'F3', 'G#3>', 'A3'].map(B)],
+    newNotes: ['G#4', 'G#3'], home: { treble: fromName('A4'), bass: fromName('A2') },
+    maxLeap: 2, cells: [...EASY, ...EIGHTHS.slice(0, 4)], cadences: CADENCE, lhCells: [[4], [2, 2], [2, 2]], lhLeap: 4,
+  },
+  {
+    id: 23, name: 'E minor and D minor', mode: 'together', staff: 'grand', tempos: [50, 60, 70], bars: 8, hand: 'both',
+    goal: 'E minor shares G major\'s sharp and raises D to D♯; D minor shares F major\'s flat and raises C to C♯. A raised 7th that leads home means minor.',
+    ...twoKeys(
+      { key: 1, treble: ['E4', 'F#4', 'G4', 'A4', 'B4', 'C5', 'D5', 'D#5>', 'E5'], bass: ['E2', 'F#2', 'G2', 'A2', 'B2', 'C3', 'D#3>', 'E3'], home: ['E4', 'E2'] },
+      { key: -1, treble: ['D4', 'E4', 'F4', 'G4', 'A4', 'Bb4', 'C5', 'C#5>', 'D5'], bass: ['A2', 'Bb2', 'C#3>', 'D3', 'E3', 'F3', 'G3', 'A3'], home: ['D4', 'D3'] }),
+    newNotes: ['D#5', 'D#3'],
     maxLeap: 2, cells: [...EASY, ...EIGHTHS.slice(0, 4)], cadences: CADENCE, lhCells: [[4], [2, 2], [2, 2]], lhLeap: 4,
   },
 ];

@@ -3,7 +3,7 @@
 import { StaffView } from './render.js';
 import { KeyboardView } from './keyboard.js';
 import { ghostTracker, hintUpdater } from './assist.js';
-import { noteName, parseNote, defaultClef } from './music.js';
+import { noteName, parseNote, defaultClef, KEYS } from './music.js';
 import { parseSong } from './songs.js';
 import { playable } from './notation.js';
 
@@ -17,7 +17,6 @@ const score = (text, time = [4, 4], kind = 'treble', lh = null) => ({ kind: lh ?
 const both = (rhText, lhText, time = [4, 4]) => score(rhText, time, 'grand', lhText);
 /** A score in a key ('G', 'F', ...): the key signature is drawn and accidentals follow it. */
 const inKey = (key, rhText, lhText = null) => ({ kind: lhText ? 'grand' : 'treble', key, score: parseSong({ id: 'lesson', key, time: [4, 4], rh: rhText, ...(lhText ? { lh: lhText } : {}) }) });
-const KEY_FIFTHS = { G: 1, F: -1, D: 2, Bb: -2 };
 const RHYTHM_SAY = 'Press any key to start: one bar of clicks, then play the rhythm as it reaches the blue line.';
 
 // ---------- the tutorial (basics) ----------
@@ -407,6 +406,58 @@ export const LESSONS = {
       { title: 'Ready', text: `<p>In this chapter both hands play in F major, and every B is B♭.</p>`, final: true },
     ],
   },
+  21: {
+    title: 'Lesson: D major and B♭ major',
+    cards: [
+      { title: 'Two sharps: D major', text: `<p>Two sharps, <b>F♯ and C♯</b>: every F and every C is played on the black key. That's <b>D major</b>, and home is D.</p>
+          <p>Sharps are always added in the same order: F, C, G, D... So two sharps are always F♯ and C♯.</p>`,
+        staff: inKey('D', 'D4q E4q F#4q G4q | A4q B4q C#5q D5q | A4q F#4q E4q C#5q | D5w') },
+      { title: 'Naming a sharp key', text: `<p>A trick: the <b>last sharp</b> is the note just <b>below home</b>. Go one key up from it and you have the key.</p>
+          <p>One sharp, F♯: one up is <b>G major</b>. Two sharps, last C♯: one up is <b>D major</b>.</p>`,
+        staff: { kind: 'treble', notes: [], key: 'D' }, hintAll: true,
+        task: { type: 'play', seq: [['D4', 1], ['E4', 2], ['F#4', 3], ['G4', '1'], ['A4', 2], ['B4', 3], ['C#5', 4], ['D5', 5]].map(([x, f]) => tr(x, { label: String(f) })), say: 'The D major scale: 1 2 3, thumb under, 1 2 3 4 5.' } },
+      { title: 'Two flats: B♭ major', text: `<p>Two flats, <b>B♭ and E♭</b>: every B and every E is a black key. That's <b>B♭ major</b>, and home is B♭.</p>
+          <p>Flats come in the order B, E, A, D... The trick for flats: the <b>second-to-last flat</b> names the key. Two flats, B♭ E♭: <b>B♭ major</b>. (One flat is the one to remember: F major.)</p>`,
+        staff: inKey('Bb', 'Bb4q C5q D5q C5q | Bb4q A4q G4q F4q | Eb4q F4q G4q A4q | Bb4w') },
+      { title: 'Both hands', text: `<p>First D major, then B♭ major. Check the key signature, then play.</p>`,
+        staff: inKey('D', 'F#4q E4q D4h | E4q C#5q D5h', 'D3w | A2h D3h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'In B♭', text: `<p>Every B is B♭ and every E is E♭, in both hands.</p>`,
+        staff: inKey('Bb', 'D5q C5q Bb4h | Eb4q F4q Bb4h', 'Bb2w | F3h Bb2h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>Each piece in this chapter is in <b>D major or B♭ major</b>. Look at the key signature first: two sharps or two flats?</p>`, final: true },
+    ],
+  },
+  22: {
+    title: 'Lesson: A minor',
+    cards: [
+      { title: 'Same notes, another home', text: `<p><b>A minor</b> has no sharps or flats, just like C major. The difference is <b>home</b>: the music circles around A and ends on A. It sounds darker.</p>
+          <p>Every major key has a <b>relative minor</b> with the same key signature, a 3rd below its home: C major and A minor.</p>`,
+        staff: both('A4q B4q C5q B4q | A4q G4q A4h', 'A2w | E3h A2h') },
+      { title: 'The raised 7th: G♯', text: `<p>In minor the 7th note is often raised: in A minor, <b>G becomes G♯</b>, just below A, so it pulls up to home. That's the <b>harmonic minor</b>.</p>
+          <p>G♯ is not in the key signature, so it gets its own ♯ in the bar. A G♯ that leads to A is a sure sign of A minor rather than C major.</p>`,
+        staff: { kind: 'treble', notes: [], key: 'Am' }, hintAll: true,
+        task: { type: 'play', seq: ['A4', 'B4', 'C5', 'D5', 'E5', 'F5', 'G#5', 'A5'].map(x => tr(x)), say: 'The A harmonic minor scale: A B C D E F G♯ A.' } },
+      { title: 'G or G♯?', text: `<p>A ♯ lasts until the bar line, so a G later in the same bar needs a <b>♮</b> to be G again. A new bar starts fresh. Read every G carefully.</p>`,
+        staff: inKey('Am', 'E4q G#4q A4q G4q | F4h E4h | B4q G#4q A4h', 'A2h C3h | D3h E3h | E3h A2h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>Both hands in A minor: home is A, and look out for <b>G♯</b>.</p>`, final: true },
+    ],
+  },
+  23: {
+    title: 'Lesson: E minor and D minor',
+    cards: [
+      { title: 'Major or minor?', text: `<p>One sharp is G major <b>or</b> E minor, its relative minor. One flat is F major <b>or</b> D minor. The key signature can't tell you which.</p>
+          <p>Look at the notes: where does the music start and end? And is there a raised 7th? In <b>E minor that's D♯</b>, in <b>D minor it's C♯</b>.</p>`,
+        staff: inKey('Em', 'E4q F#4q G4q A4q | B4q D#5q E5h', 'E2w | B2h E2h') },
+      { title: 'E minor', text: `<p>E F♯ G A B C D♯ E: the F♯ from the key signature, the D♯ written in.</p>`,
+        staff: { kind: 'treble', notes: [], key: 'Em' }, hintAll: true,
+        task: { type: 'play', seq: ['E4', 'F#4', 'G4', 'A4', 'B4', 'C5', 'D#5', 'E5'].map(x => tr(x)), say: 'The E harmonic minor scale.' } },
+      { title: 'D minor', text: `<p>D E F G A B♭ C♯ D: the B♭ from the key signature, the C♯ written in.</p>`,
+        staff: { kind: 'treble', notes: [], key: 'Dm' }, hintAll: true,
+        task: { type: 'play', seq: ['D4', 'E4', 'F4', 'G4', 'A4', 'Bb4', 'C#5', 'D5'].map(x => tr(x)), say: 'The D harmonic minor scale.' } },
+      { title: 'Both hands in D minor', text: `<p>Every B is B♭; the C♯ has its own sign.</p>`,
+        staff: inKey('Dm', 'F4q E4q D4h | A4q C#5q D5h', 'D3w | A2h D3h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>Each piece is in <b>E minor or D minor</b>. One sharp or one flat, then watch for the raised 7th.</p>`, final: true },
+    ],
+  },
 };
 
 /**
@@ -454,7 +505,7 @@ export function runLesson({ root, app, lesson, onDone, finalButtons = [{ id: 'do
     kb = new KeyboardView($('kb'));
     unfollow = kb.follow(input); ghosts = ghostTracker(input); setHints = hintUpdater(kb);
     view = card.staff ? new StaffView($('cv'), card.staff.kind) : null;
-    if (view && card.staff.key) { view.fifths = KEY_FIFTHS[card.staff.key] ?? 0; view.metrics(); }
+    if (view && card.staff.key) { view.fifths = KEYS[card.staff.key] ?? 0; view.metrics(); }
     const ex = card.staff?.score ?? null;
     let beat = 0, fx = [];   // a score card: the music as on a real page, scrolling while you play it
     if (ex) { view.layout(ex); view.playX = view.panel + view.SP * 4.4; }

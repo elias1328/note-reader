@@ -7,9 +7,11 @@ import { makeRng } from './rng.js';
  * `weights` maps item index -> extra weight (weak notes come up more often).
  * `open`: a piece of an endless stream, so no closing whole note and no forced last note;
  * `from`: the pitch the previous piece ended on, so the melody carries on from there.
+ * `variant`: for a chapter in several keys (ch.variants), which one; by default the seed picks.
  */
-export function generate(ch, { seed = Date.now(), bpm = ch.tempos?.[0] ?? 60, weights = null, bars = ch.bars, open = false, from = null } = {}) {
+export function generate(ch, { seed = Date.now(), bpm = ch.tempos?.[0] ?? 60, weights = null, bars = ch.bars, open = false, from = null, variant = null } = {}) {
   const rng = makeRng(seed);
+  if (ch.variants) ({ ch, weights } = inVariant(ch, weights, variant ?? rng.int(ch.variants.length)));
   const time = ch.time ?? [4, 4], L = (time[0] * 4) / time[1];
   // 1. rhythm: one cell per bar, phrases of 4 bars end on a cadence cell
   const rhythm = [];
@@ -43,6 +45,13 @@ export function generate(ch, { seed = Date.now(), bpm = ch.tempos?.[0] ?? 60, we
   // 3. ties (chapter 11 on): join a note to the next one, over the bar line or over the middle of the bar
   if (ch.ties) addTies(events, rng, ch.ties, L);
   return { seed, bpm, chapter: ch.id, beatsPerBar: L, time, key: ch.key ?? 0, bars, totalBeats: beat, events };
+}
+
+/** One key of a chapter in several keys: its own items (weights follow the notes), key signature and home. */
+export function inVariant(ch, weights, k) {
+  const v = ch.variants[k % ch.variants.length];
+  const at = v.items.map(it => ch.items.findIndex(u => u.midi === it.midi && u.clef === it.clef));
+  return { ch: { ...ch, ...v, variants: null }, weights: weights && Object.fromEntries(at.map((i, j) => [j, weights[i] ?? 0])) };
 }
 
 const itemWeight = (weights, i) => 1 + (weights?.[i] ?? 0);
@@ -125,12 +134,15 @@ function melody(pool, notes, rng, weights, maxLeap, { end = true, from = null, h
     p = opts.length ? rng.pick(opts) : near;
   }
   for (let k = 0; k < notes.length; k++) {
-    if (k > 0 && n > 1) {
+    if (k > 0 && n > 1 && pool[p].lead && pool[p + 1]?.midi === pool[p].midi + 1 && rng.next() < 0.85) p++;   // a leading note goes home
+    else if (k > 0 && n > 1) {
       const opts = [];
       for (let d = -maxLeap; d <= maxLeap; d++) if (p + d >= 0 && p + d < n) opts.push(p + d);
       // repeats are possible but less likely; steps are preferred over skips; weak notes come up more
       // (interval chapters: skips and leaps as often as steps)
-      const w = opts.map(x => (x === p ? (leapy ? 0.15 : 0.35) : Math.abs(x - p) === 1 ? (leapy ? 0.6 : 1) : leapy ? 1 : 0.45) * itemWeight(weights, pool[x].i));
+      // (and seldom straight from G to G♯ or back: a chromatic slide sounds like a mistake)
+      const slide = x => Math.abs(pool[x].midi - pool[p].midi) === 1 && (pool[x].lead ? pool[x].midi > pool[p].midi : pool[p].lead && pool[p].midi > pool[x].midi);
+      const w = opts.map(x => (x === p ? (leapy ? 0.15 : 0.35) : Math.abs(x - p) === 1 ? (leapy ? 0.6 : 1) : leapy ? 1 : 0.45) * (slide(x) ? 0.1 : 1) * itemWeight(weights, pool[x].i));
       p = opts[rng.weighted(w)];
     }
     idx.push(p);
@@ -142,6 +154,7 @@ function melody(pool, notes, rng, weights, maxLeap, { end = true, from = null, h
   for (let k = idx.length - 2; k >= 0; k--) {
     const d = idx[k] - idx[k + 1];
     if (Math.abs(d) > lim) idx[k] = idx[k + 1] + Math.sign(d) * lim;
+    if (pool[idx[k]].lead && idx[k + 1] === idx[k] - 1) idx[k] += idx[k] + 1 < n && idx[k] + 1 - idx[k + 1] <= lim ? 1 : -1;   // no G♯ down to G
   }
   notes.forEach((e, k) => { setPitch(e, pool[idx[k]]); });
 }

@@ -24,13 +24,14 @@ export function ghostTracker(input) {
 export const isNewNote = (store, midi, clef) => store.note(itemKey(midi, clef)).seen < NEW_NOTE_SEEN;
 
 /** Keyboard hints for a run or practice. next = the note to play next ({midi, clef}) or null. */
-export function keyHints({ ch, store, countIn, first, next }) {
+export function keyHints({ ch, store, countIn, first, next, key = null }) {
   const S = store.state.settings, h = {};
   if (!S.keyHints || ch.mode === 'rhythm') return h;
   if (countIn) {
     if (!first || (!ch.song && store.chapter(ch.id).done)) return h;
     // the hand position (only the staff/hand you start with), and the starting key
-    ch.items.filter(it => it.clef === first.clef).forEach(it => (h[it.midi] = 'area'));
+    const items = ch.variants?.find(v => v.key === key)?.items ?? ch.items;   // a chapter in two keys: this piece's notes
+    items.filter(it => it.clef === first.clef).forEach(it => (h[it.midi] = 'area'));
     h[first.midi] = 'start';
     return h;
   }

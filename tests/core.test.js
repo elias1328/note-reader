@@ -32,8 +32,9 @@ test('generator: 1000 seeds per chapter obey the rules', () => {
       const notes = ex.events.filter(e => !e.rest);
       if (ch.mode === 'rhythm') continue;
       notes.forEach(e => assert.ok(allowed.has(`${e.clef}:${e.midi}`), `ch ${ch.id}: note ${e.clef}:${e.midi} not allowed`));
-      const home = typeof ch.home === 'object' ? ch.home?.[notes.at(-1).clef] : ch.home;
-      const low = home ?? Math.min(...ch.items.filter(i => i.clef === notes.at(-1).clef).map(i => i.midi));
+      const v = ch.variants?.find(x => x.key === ex.key) ?? ch;   // a chapter in two keys: this piece's key
+      const home = typeof v.home === 'object' ? v.home?.[notes.at(-1).clef] : v.home;
+      const low = home ?? Math.min(...v.items.filter(i => i.clef === notes.at(-1).clef).map(i => i.midi));
       if (ch.mode === 'landmarks') assert.equal(notes.at(-1).midi, 60, 'landmarks end on middle C');
       else assert.equal(notes.at(-1).midi, low, `ch ${ch.id} ends on the C of the hand position`);
       if (ch.mode === 'alternate') assert.equal(notes.at(-1).clef, 'treble', 'ends in the right hand');
@@ -54,7 +55,8 @@ test('curriculum: every new note belongs to its chapter, one small step at a tim
     for (const n of ch.newNotes) assert.ok(ch.items.some(i => i.midi === fromName(n)), `${ch.name}: ${n}`);
     // at most 3 new notes, or 5 when the chapter teaches them from landmarks (each new note within 2 steps of one)
     if (ch.landmarks) for (const n of ch.newNotes) assert.ok(ch.landmarks.some(l => Math.abs(dia(fromName(l)) - dia(fromName(n))) <= 2), `${ch.name}: ${n} is near a landmark`);
-    assert.ok(ch.newNotes.length <= (ch.landmarks ? 5 : 3), `${ch.name} introduces too many new notes`);
+    // (the same note in both hands, like F♯4 and F♯3 in G major, counts once)
+    assert.ok(new Set(ch.newNotes.map(n => n.replace(/-?\d+$/, ''))).size <= (ch.landmarks ? 5 : 3), `${ch.name} introduces too many new notes`);
   }
 });
 
@@ -588,4 +590,49 @@ test('your tempo: at or above the current step it counts like Stretch, slower li
   s.applyRun(2, { mode: 'custom', summary: sum, gatePass: true, bpm: 120, failed: false });
   assert.equal(s.chapter(2).step, 1, 'faster: steps up');
   assert.equal(s.state.history.at(-1).mode, 'custom');
+});
+
+test('keys: chapters 21-23 keep each piece in one key, end at home, and sign only the raised 7th', () => {
+  // [chapter, [key, treble home, bass home, raised 7th or null] per variant]
+  const plan = [[21, [[2, 62, 50, null], [-2, 70, 46, null]]], [22, [[0, 69, 45, 'G#']]], [23, [[1, 64, 40, 'D#'], [-1, 62, 50, 'C#']]]];
+  for (const [id, keys] of plan) {
+    const seen = new Set();
+    let raised = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const ex = generate(CHAPTERS[id], { seed });
+      const k = keys.find(x => x[0] === ex.key);
+      assert.ok(k, `chapter ${id}: key ${ex.key} is one of its keys`);
+      seen.add(ex.key);
+      const en = engrave(ex), played = ex.events.filter(e => !e.rest);
+      assert.equal(played.filter(e => e.clef === 'treble').at(-1).midi, k[1], `chapter ${id}: the melody ends at home`);
+      assert.equal(played.filter(e => e.clef === 'bass').at(-1).midi, k[2], `chapter ${id}: the bass ends at home`);
+      ex.events.forEach((e, i) => {
+        const acc = en.notes[i]?.acc;
+        if (!acc) return;
+        assert.ok(k[3], `chapter ${id}: a major key needs no accidentals`);
+        if (acc === '#') { raised++; assert.equal('CDEFGAB'[((e.spell % 7) + 7) % 7] + '#', k[3]); }
+      });
+    }
+    assert.equal(seen.size, keys.length, `chapter ${id}: every key comes up`);
+    if (keys[0][3]) assert.ok(raised > 50, `chapter ${id}: ${raised} raised 7ths`);
+  }
+  // a fixed variant keeps endless practice in one key; weak notes follow the note, not its place in the list
+  const ch = CHAPTERS[21], weak = ch.items.findIndex(it => it.midi === 61 + 12 && it.clef === 'treble');   // C#5
+  for (let seed = 1; seed <= 20; seed++) assert.equal(generate(ch, { seed, variant: 1 }).key, -2);
+  const count = w => { let c = 0; for (let seed = 1; seed <= 200; seed++) c += generate(ch, { seed, variant: 0, weights: w }).events.filter(e => e.midi === 73).length; return c; };
+  assert.ok(count({ [weak]: 5 }) > count({}) * 1.5, 'a weak C#5 comes up more often in D major');
+});
+
+test('minor keys: the raised 7th leads up to home and never slides back to the natural', () => {
+  for (const id of [22, 23]) {
+    let lead = 0, up = 0, down = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const ex = generate(CHAPTERS[id], { seed }), rh = ex.events.filter(e => e.clef === 'treble' && !e.rest);
+      rh.forEach((r, i) => {
+        if (!CHAPTERS[id].items.some(it => it.lead && it.clef === 'treble' && it.midi === r.midi) || !rh[i + 1]) return;
+        lead++; if (rh[i + 1].midi === r.midi + 1) up++; if (rh[i + 1].midi === r.midi - 1) down++;
+      });
+    }
+    assert.ok(up / lead > 0.8 && down === 0, `chapter ${id}: ${up} of ${lead} go home, ${down} slide down`);
+  }
 });

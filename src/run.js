@@ -156,7 +156,7 @@ export function startRun({ root, ch, mode, app, onEnd, ex: given = null, bpm: ch
     view.frame(beat, fx, goldBars, now, ghosts.list(now));
     // keyboard hints: start note during the count-in, then only brand-new notes
     let nextIdx = judge.first; while (nextIdx < notes.length && judge.results[nextIdx]) nextIdx++;
-    const hints = keyHints({ ch, store, countIn: beat < 0, first: notes[0], next: notes[nextIdx] });
+    const hints = keyHints({ ch, store, countIn: beat < 0, first: notes[0], next: notes[nextIdx], key: ex.key });
     setHints(hints);
     // HUD
     const count = $('count');

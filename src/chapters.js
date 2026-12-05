@@ -1,9 +1,10 @@
 // Curriculum: one small new thing per chapter, treble before bass.
 // Every chapter: 1. Lesson  2. Practice (the music waits for you)  3. Play (scored, in time).
 // Rhythm cells are one 4/4 bar each, in beats; a negative number is a rest.
-import { fromName } from './music.js';
+import { fromName, parseNote } from './music.js';
 
-const item = (clef, name) => ({ clef, midi: fromName(name) });
+// a black key keeps the spelling it is taught with (F♯4 or B♭4), so it is written that way
+const item = (clef, name) => { const p = parseNote(name); return { clef, midi: p.midi, ...(p.alter ? { spell: p.dia, alter: p.alter } : {}) }; };
 const T = n => item('treble', n), B = n => item('bass', n);
 
 const EASY = [[4], [2, 2], [2, 1, 1], [1, 1, 2], [1, 1, 1, 1], [2, -2], [1, 1, -2], [1, 1, 1, -1]];
@@ -119,6 +120,26 @@ export const CHAPTERS = [
     maxLeap: 1, cells: [[1, 1, 1, 1], [2, 1, 1], [1, 1, 2], [2, 2], [1, 1, 1, 1]], cadences: [[2, 2], [1, 1, 2], [4]],
     lhCells: [[1, 1, 1, 1], [2, 1, 1], [1, 1, 2], [2, 2], [4]], lhLeap: 1,
   },
+  {
+    id: 18, name: 'Sharps, flats and naturals', mode: 'melody', staff: 'treble', tempos: [50, 60, 70], bars: 8, hand: 'right',
+    goal: 'The black keys: ♯ raises a note to the very next key, ♭ lowers it, ♮ cancels. An accidental lasts until the bar line.',
+    items: ['C4', 'C#4', 'D4', 'E4', 'F4', 'F#4', 'G4', 'A4', 'Bb4', 'B4', 'C5'].map(T), newNotes: ['C#4', 'F#4', 'Bb4'], home: fromName('C4'),
+    maxLeap: 2, cells: EASY, cadences: CADENCE,
+  },
+  {
+    id: 19, name: 'G major', mode: 'together', staff: 'grand', tempos: [50, 60, 70], bars: 8, hand: 'both', key: 1,
+    goal: 'The first key signature: one sharp, on the F line, so every F is F♯. Music in G major comes home to G.',
+    items: [...['D4', 'E4', 'F#4', 'G4', 'A4', 'B4', 'C5', 'D5'].map(T), ...['G2', 'A2', 'B2', 'C3', 'D3', 'E3', 'F#3', 'G3'].map(B)],
+    newNotes: ['F#4', 'F#3'], home: { treble: fromName('G4'), bass: fromName('G2') },
+    maxLeap: 2, cells: [...EASY, ...EIGHTHS.slice(0, 4)], cadences: CADENCE, lhCells: [[4], [2, 2], [2, 2]], lhLeap: 4,
+  },
+  {
+    id: 20, name: 'F major', mode: 'together', staff: 'grand', tempos: [50, 60, 70], bars: 8, hand: 'both', key: -1,
+    goal: 'One flat, on the B line: every B is B♭. Music in F major comes home to F.',
+    items: [...['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'Bb4', 'C5'].map(T), ...['F2', 'G2', 'A2', 'Bb2', 'C3', 'D3', 'E3', 'F3'].map(B)],
+    newNotes: ['Bb4', 'Bb2'], home: { treble: fromName('F4'), bass: fromName('F2') },
+    maxLeap: 2, cells: [...EASY, ...EIGHTHS.slice(0, 4)], cadences: CADENCE, lhCells: [[4], [2, 2], [2, 2]], lhLeap: 4,
+  },
 ];
 
 /** Run tempo for a chosen difficulty at the chapter's current tempo step. */
@@ -165,5 +186,5 @@ export const PLANNED = [
   [32, 5, 'The real page', 'Whole pieces at the marked tempo, with page turns. The final exam: a printed page you have never seen.'],
 ].map(([id, part, name, goal]) => ({ id, part, name, goal })).filter(p => !CHAPTERS[p.id]);   // built chapters leave the list
 /** Chapters 0–8 are part 0. */
-export const partOf = id => (id <= 8 ? 0 : id <= 15 ? 1 : id <= 17 ? 2 : PLANNED.find(p => p.id === id)?.part ?? 0);
+export const partOf = id => (id <= 8 ? 0 : id <= 15 ? 1 : id <= 17 ? 2 : id <= 23 ? 3 : PLANNED.find(p => p.id === id)?.part ?? 0);
 export const chapterName = id => CHAPTERS[id]?.name ?? PLANNED.find(p => p.id === id)?.name ?? `Chapter ${id}`;

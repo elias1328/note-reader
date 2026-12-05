@@ -226,6 +226,7 @@ function songPage(sg, hands = null, note = '') {
         <div class="row"><button id="practice" data-focus>Practice</button></div></div>
       <div class="step"><h2><span class="n">2</span> Play <small>with the beat</small></h2>
         <div class="row">${tempos.map(([k, b], i) => `<button id="t-${k}" class="${i === 1 ? '' : 'secondary'}">${k[0].toUpperCase() + k.slice(1)} · ${b} BPM</button>`).join('')}</div>
+        <div class="row form"><label>Your tempo <input type="number" id="sbpm" min="20" max="240" value="${S.songBpm?.[sg.id] ?? sg.bpm}"> BPM</label><button id="t-custom" class="secondary">Play at your tempo</button></div>
         <p class="small">${r.plays ? `Best ${Math.round(r.best ?? 0)}%${r.bestBpm ? `, passed (92%+) at ${r.bestBpm} BPM` : ''}. ` : ''}Pass at full tempo with both hands: that is reading it for real.</p></div>
     </main>${footer()}`, { keys: { Escape: songs } });
   root.querySelector('#back').onclick = songs;
@@ -233,6 +234,11 @@ function songPage(sg, hands = null, note = '') {
   root.querySelector('#practice').onclick = () => songPractice(sg, hands);
   root.querySelector('#msetup')?.addEventListener('click', () => midiSetup(sg.rec));
   tempos.forEach(([k, b]) => (root.querySelector('#t-' + k).onclick = () => songPlay(sg, hands, b)));
+  root.querySelector('#t-custom').onclick = () => {
+    const bpm = Math.max(20, Math.min(240, Math.round(+root.querySelector('#sbpm').value) || sg.bpm));
+    (S.songBpm ??= {})[sg.id] = bpm; store.save();
+    songPlay(sg, hands, bpm);
+  };
   const v = new StaffView(root.querySelector('#cv'), ex.staff);
   v.layout(ex); v.playX = v.panel + v.SP * 4.4;   // the time signature just clear of the clefs
   v.frame(0, [], new Set(), performance.now(), []);
@@ -314,7 +320,8 @@ function chapter(ch, note = '') {
           <button id="stretch"${nextStep === 3 ? ' data-focus' : ''}>Stretch · ${mk('stretch')} BPM <small>recommended</small></button>
           <button id="push" class="secondary">Push me · ${mk('push')} BPM <small>can fail</small></button>
         </div>
-        <p class="small">Stretch or Push at grade A (92%+) raises your tempo step. At the top step, 3 gate passes in a row (95% correct notes, 90% on time) complete the chapter. Comfortable never levels up.</p>`
+        <div class="row form"><label>Your tempo <input type="number" id="cbpm" min="30" max="200" value="${S.chapterBpm?.[ch.id] ?? mk('push') + 10}"> BPM</label><button id="custom" class="secondary">Play at your tempo</button></div>
+        <p class="small">Your tempo: any speed from 30 to 200. At or above ${mk('stretch')} BPM it counts like Stretch, slower like Comfortable. Stretch or Push at grade A (92%+) raises your tempo step. At the top step, 3 gate passes in a row (95% correct notes, 90% on time) complete the chapter. Comfortable never levels up.</p>`
         : `<p class="small">Unlocks after the ${hasPractice ? 'practice' : 'lesson'}.</p>`}</div>
       ${st.done ? '' : `<h2>Already know this?</h2><div class="row"><button id="testout" class="secondary">Test out · ${ch.tempos.at(-1)} BPM, can fail</button></div>`}
       ` : `<p class="warn">Locked. Finish chapter ${ch.id - 1} first, or test out:</p><div class="row"><button id="lesson" class="secondary">Read the lesson</button><button id="testout">Test out · ${ch.tempos.at(-1)} BPM</button></div>`}
@@ -322,6 +329,12 @@ function chapter(ch, note = '') {
     </main>${footer()}`, { keys: { Escape: map } });
   root.querySelector('#back').onclick = map;
   for (const m of ['comfortable', 'stretch', 'push', 'testout']) { const b = root.querySelector('#' + m); if (b) b.onclick = () => run(ch, m); }
+  const cb = root.querySelector('#custom');
+  if (cb) cb.onclick = () => {
+    const bpm = Math.max(30, Math.min(200, Math.round(+root.querySelector('#cbpm').value) || 60));
+    (S.chapterBpm ??= {})[ch.id] = bpm; store.save();
+    run(ch, 'custom', bpm);
+  };
   const d = root.querySelector('#drill'); if (d) d.onclick = () => drill(ch, ch.items, 20, 'Note drill');
   const l = root.querySelector('#lesson'); if (l) l.onclick = () => lesson(ch);
   const p = root.querySelector('#practice'); if (p) p.onclick = () => practice(ch);
@@ -412,10 +425,10 @@ function practiceResults(ch, r) {
 }
 
 // ---------- run / drill ----------
-function run(ch, mode) {
+function run(ch, mode, bpm = null) {
   if (!ready()) return;
   show('', { menu: false });
-  startRun({ root, ch, mode, app, onEnd: res => (res.aborted ? chapter(ch) : results(ch, res)) });
+  startRun({ root, ch, mode, app, bpm, onEnd: res => (res.aborted ? chapter(ch) : results(ch, res)) });
 }
 function drill(ch, items, count, title, back = null) {
   if (!ready()) return;
@@ -509,15 +522,15 @@ function results(ch, r) {
         <button id="back" class="secondary">Chapter <small>Esc</small></button>
       </div>
     </main>${footer()}`, {
-    keys: { r: () => run(ch, r.mode), R: () => run(ch, r.mode), Escape: () => chapter(ch) },
+    keys: { r: () => run(ch, r.mode, r.bpm), R: () => run(ch, r.mode, r.bpm), Escape: () => chapter(ch) },
   });
   // score count-up
   const pts = root.querySelector('#pts'), target = r.scorer.points, t0 = performance.now();
   const up = () => { const k = Math.min(1, (performance.now() - t0) / 900); pts.textContent = Math.round(target * k * (2 - k)); if (k < 1) requestAnimationFrame(up); };
   requestAnimationFrame(up);
   if (troubleItems.length) new StaffView(root.querySelector('#cv'), new Set(troubleItems.map(t => t.clef)).size > 1 ? 'grand' : troubleItems[0].clef).still(troubleItems);
-  root.querySelector('#rec').onclick = () => (troubleItems.length ? drill(ch, troubleItems, 12, 'Flash drill: trouble notes') : run(ch, r.mode));
-  root.querySelector('#retry').onclick = () => run(ch, r.mode);
+  root.querySelector('#rec').onclick = () => (troubleItems.length ? drill(ch, troubleItems, 12, 'Flash drill: trouble notes') : run(ch, r.mode, r.bpm));
+  root.querySelector('#retry').onclick = () => run(ch, r.mode, r.bpm);
   root.querySelector('#back').onclick = () => chapter(ch);
 }
 

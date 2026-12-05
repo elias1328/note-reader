@@ -1,7 +1,7 @@
 // Draws real notation on a canvas: staves, clefs, notes, rests, ledger lines and play feedback.
 // The music scrolls at a constant speed (each beat takes the same width), so every note reaches the
 // line exactly on its beat and the motion itself keeps time, like any rhythm game.
-import { noteName, isBlack, defaultClef, spell, posOfDia, spelledName } from './music.js';
+import { noteName, isBlack, defaultClef, spell, posOfDia, spelledName, keyAlter, letterOf } from './music.js';
 import { engrave, shape, timeOf } from './notation.js';
 
 export const COLORS = {
@@ -61,6 +61,20 @@ export class StaffView {
     this.barX = st.slice(1).map((b, i) => ({ x: x0 + b * this.U, start: x0 + st[i] * this.U, bar: i }));
     this.firstHead = x0 + m;
     this.fillRests = this.kind === 'grand' && !ex.explicitRests ? silentRests(ex, this.slots) : [];
+    // beams: their height and slant don't depend on scrolling, so decide them once, for the whole piece
+    // (a beam that would run off the canvas goes to the other side of the notes instead)
+    const out = ys => ys.some(y => y < this.SP * 0.6 || y > this.H - this.SP * 0.6);
+    const setUp = (b, up) => { b.up = up; b.groups.forEach(gi => (this.eng.groups[gi].up = up)); };
+    this.eng.beams.forEach(b => {
+      b.cx = b.groups.map(gi => this.slots[this.eng.groups[gi].idx[0]].head);
+      b._ys = this.beamY(b, b.cx);
+      if (out(b._ys)) {
+        setUp(b, !b.up);
+        const other = this.beamY(b, b.cx);
+        if (out(other)) setUp(b, !b.up); else b._ys = other;
+      }
+      b._xs = null;
+    });
   }
 
   /** Content x for a time in beats: a straight line, so a note's head is at the playhead exactly on its beat. */
@@ -92,18 +106,12 @@ export class StaffView {
     for (const r of this.fillRests) { const x = X(r.x); if (visible(x)) this.drawRest(r, x, shape(r.dur)); }
     // beams first decide where their stems end
     const stemTo = new Map();
+    // (where each beam goes was decided once, in layout: here it only moves with the music)
     eng.beams.forEach(b => {
-      const xs = b.groups.map(gi => X(this.slots[eng.groups[gi].idx[0]].head));
+      b._xs = null;
+      const xs = b.cx.map(X);
       if (!xs.some(visible)) return;
-      b._xs = xs; b._ys = this.beamY(b, xs);
-      // a beam that would run off the canvas goes to the other side of the notes instead
-      if (!b._fit && b._ys.some(y => y < this.SP * 0.6 || y > this.H - this.SP * 0.6)) {
-        b.up = !b.up; b.groups.forEach(gi => (this.eng.groups[gi].up = b.up));
-        const other = this.beamY(b, xs);
-        if (other.some(y => y < this.SP * 0.6 || y > this.H - this.SP * 0.6)) { b.up = !b.up; b.groups.forEach(gi => (this.eng.groups[gi].up = b.up)); }
-        else b._ys = other;
-      }
-      b._fit = true;
+      b._xs = xs;
       b.groups.forEach((gi, k) => stemTo.set(gi, b._ys[k]));
     });
     eng.groups.forEach((gr, gi) => {
@@ -237,7 +245,7 @@ export class StaffView {
     if (e.rest) return this.drawRest(e, x, sh);
     const sp = e.spell != null ? { dia: e.spell, alter: e.alter ?? 0 } : e.clef === 'rhythm' ? { dia: 0, alter: 0 } : spell(e.midi, this.fifths);
     const pos = e.clef === 'rhythm' ? 0 : posOfDia(sp.dia, e.clef);
-    const acc = sp.alter ? (sp.alter > 0 ? '#' : 'b') : null;
+    const acc = sp.alter !== keyAlter(letterOf(sp.dia), this.fifths) ? (sp.alter > 0 ? '#' : sp.alter < 0 ? 'b' : 'n') : null;   // only what the key signature doesn't say
     const gr = { clef: e.clef, base: sh.base, dots: sh.dots, lo: pos, hi: pos, up: e.clef === 'rhythm' || pos < 4, beam: -1 };
     this.drawGroup(gr, [{ e, n: { pos, acc, dia: sp.dia, alter: sp.alter }, f }], x, now);
   }

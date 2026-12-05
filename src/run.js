@@ -13,7 +13,7 @@ import { ghostTracker, keyHints, hintUpdater } from './assist.js';
  * ch: a chapter, or for a song a pseudo-chapter {song: true, id, name, staff, items}; then pass ex (the song,
  * already at its tempo) and mode 'song'. Songs are scored but never move chapter progress.
  */
-export function startRun({ root, ch, mode, app, onEnd, ex: given = null }) {
+export function startRun({ root, ch, mode, app, onEnd, ex: given = null, bpm: chosen = null }) {
   const { store, audio, input } = app;
   const settings = store.state.settings, isSong = mode === 'song';
   let bpm, ex;
@@ -21,7 +21,7 @@ export function startRun({ root, ch, mode, app, onEnd, ex: given = null }) {
   else {
     const st = store.chapter(ch.id);
     const step = mode === 'testout' ? ch.tempos.length - 1 : st.step;
-    bpm = mode === 'testout' ? ch.tempos.at(-1) : tempoFor(ch, step, mode);
+    bpm = mode === 'testout' ? ch.tempos.at(-1) : mode === 'custom' && chosen ? chosen : tempoFor(ch, step, mode);
     const weights = ch.items ? Object.fromEntries(ch.items.map((it, i) => [i, store.weakness(itemKey(it.midi, it.clef))])) : null;
     ex = generate(ch, { seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, bpm, weights });
   }
@@ -38,7 +38,7 @@ export function startRun({ root, ch, mode, app, onEnd, ex: given = null }) {
   const fx = new Array(ex.events.length).fill(null);
   const goldBars = new Set(), checkedBars = new Set();
   const runConf = {}, runTrouble = {};
-  const modeLabel = { comfortable: 'Comfortable', stretch: 'Stretch', push: 'Push me', testout: 'Test-out', song: 'Song' }[mode];
+  const modeLabel = { comfortable: 'Comfortable', stretch: 'Stretch', push: 'Push me', testout: 'Test-out', song: 'Song', custom: 'Your tempo' }[mode];
 
   root.innerHTML = `
     <div class="game" id="game">

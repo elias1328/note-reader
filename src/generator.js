@@ -42,10 +42,15 @@ export function generate(ch, { seed = Date.now(), bpm = ch.tempos?.[0] ?? 60, we
   events.forEach(e => { if (e.rest) e.clef = e.clef ?? clef; else clef = e.clef; });
   // 3. ties (chapter 11 on): join a note to the next one, over the bar line or over the middle of the bar
   if (ch.ties) addTies(events, rng, ch.ties, L);
-  return { seed, bpm, chapter: ch.id, beatsPerBar: L, time, bars, totalBeats: beat, events };
+  return { seed, bpm, chapter: ch.id, beatsPerBar: L, time, key: ch.key ?? 0, bars, totalBeats: beat, events };
 }
 
 const itemWeight = (weights, i) => 1 + (weights?.[i] ?? 0);
+/** A note takes an item's pitch, staff and (for black keys) spelling. */
+function setPitch(e, it) {
+  e.midi = it.midi; e.clef = it.clef;
+  if (it.spell != null) { e.spell = it.spell; e.alter = it.alter; } else { delete e.spell; delete e.alter; }
+}
 
 // How well two notes sound together, by the distance in semitones (octaves folded):
 // unison/octave, 3rds, 5ths and 6ths sound good; 2nds, 7ths and the tritone clash.
@@ -71,7 +76,7 @@ function leftHand(ch, rhEvents, pool, rng, weights, bars, L, open) {
   let p = pool.findIndex(it => it.midi === home);
   out.forEach((e, k) => {
     const rh = rhEvents.filter(r => !r.rest && r.beat < e.beat + e.dur - 1e-6 && r.beat + r.dur > e.beat + 1e-6);
-    if (k === out.length - 1 && !open) { e.midi = home; return; }
+    if (k === out.length - 1 && !open) { setPitch(e, pool.find(it => it.midi === home) ?? { midi: home, clef: 'bass' }); return; }
     const opts = pool.map((it, j) => j).filter(j => k === 0 || Math.abs(j - p) <= leap);
     const w = opts.map(j => {
       // the note sounding when this one starts matters most; a repeated note is fine for long notes, less so for quarters
@@ -80,7 +85,7 @@ function leftHand(ch, rhEvents, pool, rng, weights, bars, L, open) {
       return Math.max(1e-4, fit) * move * itemWeight(weights, pool[j].i);
     });
     p = opts[rng.weighted(w)];
-    e.midi = pool[p].midi;
+    setPitch(e, pool[p]);
   });
   return out;
 }
@@ -96,7 +101,7 @@ export function addTies(events, rng, chance, L) {
     if (a.rest || b.rest || a.tie || a.clef !== b.clef || b.beat + b.dur >= events.at(-1).beat + events.at(-1).dur) continue;
     const pos = b.beat - b.bar * L, overBar = b.bar !== a.bar, overMiddle = L === 4 && Math.abs(pos - 2) < 1e-6 && a.dur <= 1;
     if (!(overBar || overMiddle) || Math.abs(a.midi - b.midi) > 2 || rng.int(1000) / 1000 >= chance) continue;
-    b.midi = a.midi; b.tie = true;
+    setPitch(b, a); b.tie = true;
     i++;   // the note after the tie is played normally
   }
 }
@@ -130,7 +135,7 @@ function melody(pool, notes, rng, weights, maxLeap, { end = true, from = null, h
     }
     idx.push(p);
   }
-  if (!end) { notes.forEach((e, k) => { e.midi = pool[idx[k]].midi; e.clef = pool[idx[k]].clef; }); return; }
+  if (!end) { notes.forEach((e, k) => { setPitch(e, pool[idx[k]]); }); return; }
   const h = home != null ? pool.findIndex(it => it.midi === home) : -1;
   idx[idx.length - 1] = h >= 0 ? h : 0;
   const lim = Math.max(1, maxLeap);
@@ -138,7 +143,7 @@ function melody(pool, notes, rng, weights, maxLeap, { end = true, from = null, h
     const d = idx[k] - idx[k + 1];
     if (Math.abs(d) > lim) idx[k] = idx[k + 1] + Math.sign(d) * lim;
   }
-  notes.forEach((e, k) => { e.midi = pool[idx[k]].midi; e.clef = pool[idx[k]].clef; });
+  notes.forEach((e, k) => { setPitch(e, pool[idx[k]]); });
 }
 
 // Both staves: two bars right hand (treble), two bars left hand (bass), ... ending in the right hand.

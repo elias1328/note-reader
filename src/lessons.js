@@ -3,18 +3,21 @@
 import { StaffView } from './render.js';
 import { KeyboardView } from './keyboard.js';
 import { ghostTracker, hintUpdater } from './assist.js';
-import { noteName, fromName, defaultClef } from './music.js';
+import { noteName, parseNote, defaultClef } from './music.js';
 import { parseSong } from './songs.js';
 import { playable } from './notation.js';
 
 // ---------- helpers for writing lessons ----------
-const n = (name, clef, extra = {}) => ({ midi: fromName(name), clef, ...extra });
+const n = (name, clef, extra = {}) => { const p = parseNote(name); return { midi: p.midi, clef, ...(p.alter ? { spell: p.dia, alter: p.alter } : {}), ...extra }; };
 const tr = (name, extra) => n(name, 'treble', extra);
 const bs = (name, extra) => n(name, 'bass', extra);
 const rh = (dur, extra = {}) => ({ midi: 71, clef: 'rhythm', dur, ...extra });
 /** Real notation on a card (beams, dots, ties), written like a song: 'C4q C4e C4e | C4h.' */
 const score = (text, time = [4, 4], kind = 'treble', lh = null) => ({ kind: lh ? 'grand' : kind, score: parseSong({ id: 'lesson', time, rh: text, ...(lh ? { lh } : {}) }) });
 const both = (rhText, lhText, time = [4, 4]) => score(rhText, time, 'grand', lhText);
+/** A score in a key ('G', 'F', ...): the key signature is drawn and accidentals follow it. */
+const inKey = (key, rhText, lhText = null) => ({ kind: lhText ? 'grand' : 'treble', key, score: parseSong({ id: 'lesson', key, time: [4, 4], rh: rhText, ...(lhText ? { lh: lhText } : {}) }) });
+const KEY_FIFTHS = { G: 1, F: -1, D: 2, Bb: -2 };
 const RHYTHM_SAY = 'Press any key to start: one bar of clicks, then play the rhythm as it reaches the blue line.';
 
 // ---------- the tutorial (basics) ----------
@@ -357,6 +360,53 @@ export const LESSONS = {
           <p>Practice first (it waits for both notes), then Play.</p>`, final: true },
     ],
   },
+  18: {
+    title: 'Lesson: sharps, flats and naturals',
+    cards: [
+      { title: 'The black keys', text: `<p>So far every note was a white key. The black keys get their names from their white neighbours:</p>
+          <p><b>♯ sharp</b>: the very next key to the <b>right</b> (up). F♯ is the black key just right of F.<br>
+          <b>♭ flat</b>: the very next key to the <b>left</b> (down). B♭ is the black key just left of B.</p>
+          <p>The sign is written <b>in front of</b> the note, on the same line or space.</p>`,
+        staff: { kind: 'treble', notes: [tr('F4', { label: 'F' }), tr('F#4', { label: 'F♯' }), tr('B4', { label: 'B' }), tr('Bb4', { label: 'B♭' })] } },
+      { title: 'Find them', text: `<p>Play each pair: the white key, then its sharp or flat.</p>`,
+        staff: { kind: 'treble', notes: [] }, hintAll: true,
+        task: { type: 'play', seq: [tr('F4'), tr('F#4'), tr('C4'), tr('C#4'), tr('B4'), tr('Bb4')], say: 'F, F♯, C, C♯, B, B♭.' } },
+      { title: 'Until the bar line', text: `<p>An accidental lasts <b>until the end of the bar</b>: a second F in the same bar is F♯ too, without a new sign. The <b>♮ natural</b> cancels it: back to the white key.</p>
+          <p>A new bar starts fresh: there you need a new ♯ to play F♯ again.</p>`,
+        staff: score('F#4q G4q Fn4q E4q | F#4q E4q D4h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Read them', text: `<p>No gold keys. Watch for the signs in front of the notes.</p>`,
+        staff: { kind: 'treble', notes: [] },
+        task: { type: 'play', seq: ['C4', 'C#4', 'D4', 'F#4', 'G4', 'Bb4', 'A4', 'F4'].map(x => tr(x)), say: 'Read and play.' } },
+    ],
+  },
+  19: {
+    title: 'Lesson: G major',
+    cards: [
+      { title: 'A key signature', text: `<p>The <b>♯ next to the clef</b>, on the F line, is a <b>key signature</b>: <b>every F is F♯</b>, in every bar and every octave, without a sign by each note.</p>
+          <p>One sharp means the key of <b>G major</b>: the music feels at home on G and usually ends there.</p>`,
+        staff: inKey('G', 'G4q A4q B4q C5q | D5q C5q B4q A4q | B4q A4q F#4q A4q | G4w') },
+      { title: 'The G major scale', text: `<p>G A B C D E F♯ G. Right hand: <b>G A B with 1 2 3</b>, thumb under to <b>C</b>, then <b>D E F♯ G with 2 3 4 5</b>.</p>`,
+        staff: { kind: 'treble', notes: [], key: 'G' }, hintAll: true,
+        task: { type: 'play', seq: [['G4', 1], ['A4', 2], ['B4', 3], ['C5', '1'], ['D5', 2], ['E5', 3], ['F#5', 4], ['G5', 5]].map(([x, f]) => tr(x, { label: String(f) })), say: 'Up the scale: 1 2 3, thumb under, 1 2 3 4 5.' } },
+      { title: 'Both hands in G', text: `<p>The left hand plays G and D under the melody. Remember: <b>F means F♯</b>.</p>`,
+        staff: inKey('G', 'B4q A4q G4h | A4q F#4q G4h', 'G2w | D3h G2h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>Look at the key signature <b>before</b> you start reading. In this chapter both hands play in G major, and every F is F♯.</p>`, final: true },
+    ],
+  },
+  20: {
+    title: 'Lesson: F major',
+    cards: [
+      { title: 'One flat', text: `<p>A <b>♭ on the B line</b> next to the clef: <b>every B is B♭</b>. That's the key of <b>F major</b>: home is F.</p>
+          <p>A sharp in the key signature means G major; a flat means F major. Look before you play.</p>`,
+        staff: inKey('F', 'F4q G4q A4q Bb4q | C5h A4h | G4q E4q F4h') },
+      { title: 'The F major scale', text: `<p>F G A B♭ C D E F. Right hand: <b>F G A B♭ with 1 2 3 4</b>, thumb under to <b>C</b>, then <b>D E F with 2 3 4</b>.</p>`,
+        staff: { kind: 'treble', notes: [], key: 'F' }, hintAll: true,
+        task: { type: 'play', seq: [['F4', 1], ['G4', 2], ['A4', 3], ['Bb4', 4], ['C5', '1'], ['D5', 2], ['E5', 3], ['F5', 4]].map(([x, f]) => tr(x, { label: String(f) })), say: 'Up the scale: 1 2 3 4, thumb under, 1 2 3 4.' } },
+      { title: 'Both hands in F', text: `<p>The left hand plays F and C. Remember: <b>B means B♭</b>.</p>`,
+        staff: inKey('F', 'A4q Bb4q C5h | Bb4q G4q F4h', 'F2w | C3h F2h'), task: { type: 'rhythm', pitch: true, bpm: 50, say: RHYTHM_SAY } },
+      { title: 'Ready', text: `<p>In this chapter both hands play in F major, and every B is B♭.</p>`, final: true },
+    ],
+  },
 };
 
 /**
@@ -404,6 +454,7 @@ export function runLesson({ root, app, lesson, onDone, finalButtons = [{ id: 'do
     kb = new KeyboardView($('kb'));
     unfollow = kb.follow(input); ghosts = ghostTracker(input); setHints = hintUpdater(kb);
     view = card.staff ? new StaffView($('cv'), card.staff.kind) : null;
+    if (view && card.staff.key) { view.fifths = KEY_FIFTHS[card.staff.key] ?? 0; view.metrics(); }
     const ex = card.staff?.score ?? null;
     let beat = 0, fx = [];   // a score card: the music as on a real page, scrolling while you play it
     if (ex) { view.layout(ex); view.playX = view.panel + view.SP * 4.4; }

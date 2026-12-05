@@ -51,7 +51,7 @@ test('generator: 1000 seeds per chapter obey the rules', () => {
 
 test('curriculum: every new note belongs to its chapter, one small step at a time', () => {
   for (const ch of CHAPTERS.filter(c => c.items)) {
-    for (const n of ch.newNotes) assert.ok(ch.items.some(i => noteName(i.midi) === n), `${ch.name}: ${n}`);
+    for (const n of ch.newNotes) assert.ok(ch.items.some(i => i.midi === fromName(n)), `${ch.name}: ${n}`);
     // at most 3 new notes, or 5 when the chapter teaches them from landmarks (each new note within 2 steps of one)
     if (ch.landmarks) for (const n of ch.newNotes) assert.ok(ch.landmarks.some(l => Math.abs(dia(fromName(l)) - dia(fromName(n))) <= 2), `${ch.name}: ${n} is near a landmark`);
     assert.ok(ch.newNotes.length <= (ch.landmarks ? 5 : 3), `${ch.name} introduces too many new notes`);
@@ -552,4 +552,40 @@ test('hands together: the left hand fills every bar under the melody and mostly 
     }
     assert.ok(good / pairs > 0.85, `${CHAPTERS[id].name}: ${Math.round((100 * good) / pairs)}% of notes struck together are consonant`);
   }
+});
+
+test('keys: chapters 18-20 spell black keys as taught and write accidentals only where needed', () => {
+  // 18: C major, so every black key gets a sign, and the natural comes back in the same bar
+  let signs = 0, naturals = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const ex = generate(CHAPTERS[18], { seed }), en = engrave(ex);
+    ex.events.forEach((e, i) => {
+      if (e.rest) return;
+      if (e.midi === 70) assert.equal(e.alter, -1, 'B flat, not A sharp');
+      if (e.midi === 66) assert.equal(e.alter, 1, 'F sharp, not G flat');
+      if (en.notes[i].acc === '#' || en.notes[i].acc === 'b') signs++;
+      if (en.notes[i].acc === 'n') naturals++;
+    });
+  }
+  assert.ok(signs > 200 && naturals > 20, `${signs} signs, ${naturals} naturals`);
+  // 19 and 20: the key signature does the work, so no accidentals at all
+  for (const [id, key, home] of [[19, 1, 67], [20, -1, 65]]) {
+    for (let seed = 1; seed <= 200; seed++) {
+      const ex = generate(CHAPTERS[id], { seed });
+      assert.equal(ex.key, key);
+      assert.ok(engrave(ex).notes.every(n => !n || n.rest || !n.acc), `chapter ${id}: no accidentals in the key`);
+      assert.equal(ex.events.filter(e => e.clef === 'treble' && !e.rest).at(-1).midi, home);
+    }
+  }
+});
+
+test('your tempo: at or above the current step it counts like Stretch, slower like Comfortable', () => {
+  const s = new Store(memStorage());
+  const sum = { accuracy: 98, pitchPct: 100, onTimePct: 95, grade: 'S', hits: 10, total: 10, medianDelta: 0 };
+  s.chapter(2).lessonDone = true;
+  s.applyRun(2, { mode: 'custom', summary: sum, gatePass: true, bpm: 55, failed: false });
+  assert.equal(s.chapter(2).step, 0, 'slower than the step: no step up');
+  s.applyRun(2, { mode: 'custom', summary: sum, gatePass: true, bpm: 120, failed: false });
+  assert.equal(s.chapter(2).step, 1, 'faster: steps up');
+  assert.equal(s.state.history.at(-1).mode, 'custom');
 });

@@ -165,6 +165,8 @@ export class Store {
     if (passed && ms && !ch.rhythmOnly) record(tr, 'readingSpeed', Math.round((summary.hits / ms) * 60000));
     if (!st.best || summary.accuracy > st.best) st.best = Math.round(summary.accuracy * 10) / 10;
 
+    // your own tempo: like Stretch when it is at least the current step's tempo, otherwise like Comfortable
+    if (mode === 'custom') mode = bpm >= ch.tempos[st.step] ? 'stretch' : 'comfortable';
     if (mode === 'testout') {
       if (gatePass && !failed && !st.done) { st.done = true; st.step = top; msgs.push(`Test-out passed! ${ch.name} is complete.`); }
       else if (!st.done) msgs.push('Test-out not passed. Needed: 95% correct notes and 90% on time.');

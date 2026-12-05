@@ -3,7 +3,7 @@
 // Endless: new bars keep arriving ahead of you (old ones are dropped behind), with a live pace.
 import { generate } from './generator.js';
 import { StaffView } from './render.js';
-import { itemKey, noteName } from './music.js';
+import { itemKey, noteName, spell, spelledName } from './music.js';
 import { KeyboardView } from './keyboard.js';
 import { ghostTracker, isNewNote, hintUpdater } from './assist.js';
 import { PRACTICE_PASS } from './chapters.js';
@@ -97,7 +97,7 @@ export function startPractice({ root, ch, app, onEnd, bars = 4, endless = false,
       const helped = wrongAt && now - wrongAt > 2000, left = step.items.filter(it => !step.got.has(it.i));
       if (helped) {
         left.forEach(it => (h[it.e.midi] = 'start'));
-        if (!helpAt) { helpAt = now; $('hint').textContent = `${left.length > 1 ? `These notes are ${left.map(it => noteName(it.e.midi)).join(' + ')}` : `This note is ${noteName(left[0].e.midi)}`}: gold on the keyboard. Play ${left.length > 1 ? 'them' : 'it'} to go on.`; }
+        if (!helpAt) { helpAt = now; $('hint').textContent = `${left.length > 1 ? `These notes are ${left.map(it => written(it.e)).join(' + ')}` : `This note is ${written(left[0].e)}`}: gold on the keyboard. Play ${left.length > 1 ? 'them' : 'it'} to go on.`; }
       } else if (S.keyHints) left.forEach(it => { if ((cur === 0 && !total) || isNewNote(store, it.e.midi, it.e.clef)) h[it.e.midi] = cur === 0 && !total ? 'start' : 'new'; });
     }
     setHints(h);
@@ -135,6 +135,8 @@ export function startPractice({ root, ch, app, onEnd, bars = 4, endless = false,
       $('hint').textContent = `You played ${noteName(e.midi)} (in orange on the staff). The written note is ${e.midi < n.midi ? 'higher: further right' : 'lower: further left'}.`;
     }
   });
+  /** The note's name as written (B♭4 in F major, not A♯4). */
+  const written = e => { const sp = e.spell != null ? { dia: e.spell, alter: e.alter ?? 0 } : spell(e.midi, ex.key || 0); return spelledName(sp.dia, sp.alter); };
   function tally(key, ok) { const t = (per[key] ??= { n: 0, ok: 0 }); t.n++; if (ok) t.ok++; }
   if (window.__noteReaderDebug) window.__noteReaderDebug.practice = { next: () => notes[cur]?.items.find(it => !notes[cur].got.has(it.i))?.e, view: () => ({ bars: ex.bars, events: ex.events.length, cur, shown }) };   // automated play-tests only
   const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); finish(!endless || total < 1); } };

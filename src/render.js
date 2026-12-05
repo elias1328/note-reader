@@ -52,6 +52,7 @@ export class StaffView {
   layout(ex) {
     this.ex = ex;
     this.fifths = ex.key || 0;
+    this.dynBeats = new Set(ex.events.filter(e => e.dynMark && !e.rest).map(e => Math.round(e.beat * 1000)));   // where a dynamic is written
     const durs = ex.events.filter(e => !e.rest).map(e => e.dur), minDur = durs.length ? Math.min(...durs) : 1;
     this.spread = minDur < 0.5 - 1e-6 ? 3 : minDur < 1 - 1e-6 ? 1.6 : 1;   // short notes get more room
     this.metrics();
@@ -388,7 +389,10 @@ export class StaffView {
       if (f.name && now - f.at < 650) {
         g.globalAlpha = Math.min(1, (650 - (now - f.at)) / 250);
         g.fillStyle = COLORS.correct; g.font = `bold ${SP * 1.1}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(n.dia != null ? spelledName(n.dia, n.alter).replace(/\d+$/, '') + Math.floor(n.dia / 7) : noteName(e.midi), x, Math.max(y, this.staffBottom(clef)) + SP * 2.2);
+        // under a dynamic (p, mf, f) the name goes above the staff instead, so the two don't overlap
+        const overDyn = this.dynBeats?.has(Math.round(e.beat * 1000)) && (this.kind !== 'grand' || clef === 'treble');
+        const ny = overDyn ? Math.min(this.staffTop(clef), y - SP) - SP * 2.7 : Math.max(y, this.staffBottom(clef)) + SP * 2.2;
+        g.fillText(n.dia != null ? spelledName(n.dia, n.alter).replace(/\d+$/, '') + Math.floor(n.dia / 7) : noteName(e.midi), x, ny);
         g.globalAlpha = 1;
       }
     } else if (f.state === 'wrong') {

@@ -193,6 +193,19 @@ export const SONGS = [
     lh: 'C3w | G3w | E3w | G3w | C3w | G3w | C3w | G3w | G3w | C3w | G3w | E3w | G3h C3h',
     note: 'Repeat signs and a 1st and 2nd ending: play the first line twice, the 2nd ending the second time. Soft, loud, soft again.',
   },
+  {
+    id: 'twinkle-sixteenths', title: 'Twinkle, Twinkle (a variation)', composer: 'Traditional; variation written for this course', chapter: 28, key: 'C', time: [4, 4], bpm: 60,
+    rh: 'C4e C4e C4s D4s C4s D4s G4e G4e G4s A4s G4s F4s | A4e A4e A4s B4s C5s A4s G4h | F4e F4e F4s G4s F4s E4s E4e E4e E4s F4s E4s D4s | D4e D4e D4s E4s D4s B3s C4h | '
+      + 'G4e G4q G4e F4e F4q F4e | E4e E4q E4e D4h | G4s A4s G4s A4s G4e G4e F4s G4s F4s G4s F4e F4e | E4e E4q E4e D4h | '
+      + 'C4e C4e C4s D4s C4s D4s G4e G4e G4s A4s G4s F4s | A4e A4e A4s B4s C5s A4s G4h | F4e F4q F4e E4e E4q E4e | D4s E4s D4s E4s D4e B3e C4h',
+    note: 'The tune you know, dressed up: sixteenths ("1 e and a") in the first lines, and syncopation (eighth, quarter, eighth) where the notes repeat.',
+  },
+  {
+    id: 'yankee-doodle-a', title: 'Yankee Doodle (in A major)', composer: 'Traditional', chapter: 30, key: 'A', time: [4, 4], bpm: 90,
+    rh: 'A4q A4q B4q C#5q | A4q C#5q B4q E4q | A4q A4q B4q C#5q | A4h G#4h | A4q A4q B4q C#5q | D5q C#5q B4q A4q | G#4q E4q F#4q G#4q | A4h A4h',
+    lh: 'A2h E3h | A2h E3h | A2h C#3h | A2h E3h | A2h E3h | D3h A2h | E3w | A2w',
+    note: 'Three sharps, F♯ C♯ G♯: A major. The G♯ just below home pulls up to A.',
+  },
 ];
 
 /** Parse one hand into events [{beat, dur, rest, midi, spell, alter, clef, tie}], checking bar lines. */
